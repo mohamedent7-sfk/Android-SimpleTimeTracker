@@ -25,7 +25,7 @@ fun StatisticsView.bind(
     onItemClick: ((ViewData, Map<Any, String>) -> Unit)?,
 ) {
     itemColor = item.color
-    itemName = item.name
+    itemName = if (item.average.isEmpty()) item.name else "${item.name}  (${item.average})"
     itemDuration = item.duration
     itemPercent = item.percent
 

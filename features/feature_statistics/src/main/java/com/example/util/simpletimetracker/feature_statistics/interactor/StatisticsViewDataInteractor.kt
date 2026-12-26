@@ -9,6 +9,9 @@ import com.example.util.simpletimetracker.core.mapper.GoalViewDataMapper
 import com.example.util.simpletimetracker.core.mapper.RangeViewDataMapper
 import com.example.util.simpletimetracker.core.mapper.TimeMapper
 import com.example.util.simpletimetracker.domain.base.UNTRACKED_ITEM_ID
+import com.example.util.simpletimetracker.domain.daysOfWeek.model.DayOfWeek
+import com.example.util.simpletimetracker.domain.record.model.Range
+import com.example.util.simpletimetracker.domain.statistics.model.ChartFilterType
 import com.example.util.simpletimetracker.domain.prefs.interactor.PrefsInteractor
 import com.example.util.simpletimetracker.domain.record.interactor.RecordInteractor
 import com.example.util.simpletimetracker.domain.recordType.interactor.RecordTypeGoalInteractor
@@ -26,6 +29,8 @@ import com.example.util.simpletimetracker.feature_statistics.viewData.Statistics
 import com.example.util.simpletimetracker.feature_views.pieChart.PiePortion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Calendar
+import java.util.Locale
 import javax.inject.Inject
 import com.example.util.simpletimetracker.core.mapper.StatisticsViewDataMapper as CoreStatisticsViewDataMapper
 
@@ -127,6 +132,8 @@ class StatisticsViewDataInteractor @Inject constructor(
             showSeconds = showSeconds,
             hasTransitions = true,
         )
+        val averages = getWeekAverages(rangeLength, shift, startOfDayShift, filterType, filteredIds)
+        val listWithAverages = list.map { it.copy(average = averages[it.id].orEmpty()) }
         // Don't show goals in the future if there is no records there.
         val goalsList = if (
             (shift > 0 && statistics.isEmpty()) ||
@@ -191,7 +198,7 @@ class StatisticsViewDataInteractor @Inject constructor(
         } else {
             if (forSharing) getSharingTitle(rangeLength, shift).let(result::addAll)
             chart.let(result::add)
-            list.let(result::addAll)
+            listWithAverages.let(result::addAll)
             totalTracked.let(result::add)
             // If has any activity or tag other than untracked
             if (list.any { it.id != UNTRACKED_ITEM_ID } && !forSharing) {
@@ -205,6 +212,51 @@ class StatisticsViewDataInteractor @Inject constructor(
         }
 
         return@withContext result
+    }
+
+    // Daily average from Friday up to the shown day (or through the shown week).
+    private suspend fun getWeekAverages(
+        rangeLength: RangeLength,
+        shift: Int,
+        startOfDayShift: Long,
+        filterType: ChartFilterType,
+        filteredIds: List<Long>,
+    ): Map<Long, String> {
+        if (rangeLength !is RangeLength.Day && rangeLength !is RangeLength.Week) return emptyMap()
+        val shown = timeMapper.getRangeStartAndEnd(
+            rangeLength = rangeLength,
+            shift = shift,
+            firstDayOfWeek = DayOfWeek.FRIDAY,
+            startOfDayShift = startOfDayShift,
+        )
+        val start = if (rangeLength is RangeLength.Day) {
+            Calendar.getInstance().apply {
+                timeInMillis = shown.timeStarted - startOfDayShift
+                val back = (get(Calendar.DAY_OF_WEEK) - Calendar.FRIDAY + 7) % 7
+                add(Calendar.DATE, -back)
+            }.timeInMillis + startOfDayShift
+        } else {
+            shown.timeStarted
+        }
+        val end = minOf(shown.timeEnded, System.currentTimeMillis())
+        if (end <= start) return emptyMap()
+        // An hour of slack keeps a clock change from adding a day.
+        val dayMs = 24 * 60 * 60 * 1000L
+        val days = ((end - start - 60 * 60 * 1000L + dayMs - 1) / dayMs).coerceAtLeast(1)
+
+        return statisticsMediator.getStatistics(
+            filterType = filterType,
+            filteredIds = filteredIds,
+            range = Range(start, end),
+            forceSeconds = false,
+        ).associate {
+            val minutes = it.data.duration / days / 60_000
+            it.id to if (minutes >= 60) {
+                String.format(Locale.US, "%.1fh", minutes / 60.0)
+            } else {
+                "${minutes}m"
+            }
+        }
     }
 
     private suspend fun getSharingTitle(
