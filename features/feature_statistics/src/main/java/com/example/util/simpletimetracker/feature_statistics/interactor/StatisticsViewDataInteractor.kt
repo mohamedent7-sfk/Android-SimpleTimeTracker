@@ -238,11 +238,22 @@ class StatisticsViewDataInteractor @Inject constructor(
         } else {
             shown.timeStarted
         }
-        val end = minOf(shown.timeEnded, System.currentTimeMillis())
+        // Only finished days count, today is still going.
+        val todayStart = Calendar.getInstance().apply {
+            timeInMillis = System.currentTimeMillis() - startOfDayShift
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis + startOfDayShift
+        val end = minOf(shown.timeEnded, todayStart)
         if (end <= start) return emptyMap()
-        // An hour of slack keeps a clock change from adding a day.
         val dayMs = 24 * 60 * 60 * 1000L
-        val days = ((end - start - 60 * 60 * 1000L + dayMs - 1) / dayMs).coerceAtLeast(1)
+        val records = recordInteractor.getWithParams(RecordInteractor.GetParam.FromRange(Range(start, end)))
+        val days = (start until end step dayMs).count { from ->
+            records.any { it.timeStarted < from + dayMs && it.timeEnded > from }
+        }
+        if (days == 0) return emptyMap()
 
         return statisticsMediator.getStatistics(
             filterType = filterType,

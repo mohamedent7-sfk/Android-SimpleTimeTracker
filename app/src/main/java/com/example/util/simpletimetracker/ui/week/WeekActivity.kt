@@ -82,7 +82,10 @@ class WeekActivity : Activity() {
         val previous = week.before.filterKeys { it in types }.values.sumOf { it.take(week.daysPassed).sum() }
         val hero = card(intArrayOf(Color.parseColor("#5B5FEF"), Color.parseColor("#B14FD8")))
         hero.addView(text(duration(total), 40f))
-        hero.addView(text("tracked in ${week.daysPassed} days  •  ${duration(total / week.daysPassed)} a day", 14f))
+        val daily = week.averageDays.takeIf { it.isNotEmpty() }?.let { days ->
+            shown.sumOf { activity -> days.sumOf { activity.second[it] } } / days.size
+        }
+        hero.addView(text("recorded this week" + daily?.let { "  •  ${duration(it)} on a full day" }.orEmpty(), 14f))
         if (previous > 0) {
             val percent = ((total - previous) * 100 / previous).toInt()
             val arrow = if (percent >= 0) "▲" else "▼"
@@ -158,7 +161,7 @@ class WeekActivity : Activity() {
         val total = times.sum()
         val active = times.count { it >= 60_000 }
         row.addView(
-            text("${type.name}\navg ${duration(total / week.daysPassed)}  •  $active/${week.daysPassed} days", 14f)
+            text("${type.name}\navg ${week.average(times)?.let(::duration) ?: "—"}  •  $active/${week.daysPassed} days", 14f)
                 .apply { setPadding(dp(12), 0, dp(8), 0) },
             LinearLayout.LayoutParams(0, -2, 1f),
         )

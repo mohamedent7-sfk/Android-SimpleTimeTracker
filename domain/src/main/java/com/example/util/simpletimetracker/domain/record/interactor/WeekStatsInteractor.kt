@@ -14,6 +14,10 @@ class WeekStatsInteractor @Inject constructor(
     private val prefsInteractor: PrefsInteractor,
 ) {
 
+    private companion object {
+        const val DAY = 24 * 60 * 60 * 1000L
+    }
+
     data class Stat(val todayMs: Long, val averageMs: Long, val weekMs: Long)
 
     suspend fun execute(): Map<Long, Stat> {
@@ -34,20 +38,27 @@ class WeekStatsInteractor @Inject constructor(
             RecordInteractor.GetParam.FromRange(Range(weekStart, now)),
         ) + runningRecordInteractor.getAll()
 
-        fun time(list: List<RecordBase>, from: Long): Long = list.sumOf {
-            (minOf(it.timeEnded, now) - maxOf(it.timeStarted, from)).coerceAtLeast(0)
+        fun time(list: List<RecordBase>, from: Long, until: Long = now): Long = list.sumOf {
+            (minOf(it.timeEnded, until) - maxOf(it.timeStarted, from)).coerceAtLeast(0)
+        }
+
+        // The average is of the finished days since Friday that have anything recorded.
+        val finishedDays = (0 until days - 1).count { index ->
+            val from = weekStart + index * DAY
+            time(records, from, from + DAY) > 0
         }
 
         return records
             .groupBy { it.typeIds.first() }
             .mapValues { (_, list) ->
-                val week = time(list, weekStart)
-                Stat(time(list, todayStart), week / days, week)
+                val average = if (finishedDays > 0) time(list, weekStart, todayStart) / finishedDays else -1L
+                Stat(time(list, todayStart), average, time(list, weekStart))
             }
-            .filterValues { it.averageMs > 0 }
+            .filterValues { it.weekMs > 0 }
     }
 
     fun format(millis: Long): String {
+        if (millis < 0) return "—"
         val minutes = millis / 60_000
         return if (minutes >= 60) String.format(Locale.US, "%.1fh", minutes / 60.0) else "${minutes}m"
     }

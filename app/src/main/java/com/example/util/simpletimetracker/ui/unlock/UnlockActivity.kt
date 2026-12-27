@@ -296,6 +296,7 @@ class UnlockActivity : Activity() {
         split = buildSplit()
         column.addView(split)
 
+        column.addView(tableHeader())
         grid = GridLayout(this).apply { columnCount = COLUMNS }
         column.addView(
             ScrollView(this).apply { addView(grid) },
@@ -330,82 +331,38 @@ class UnlockActivity : Activity() {
         return column
     }
 
+    /** A slim row: small icon, name, today and the average. */
     private fun tile(type: RecordType, timers: List<RunningRecord>, stat: WeekStatsInteractor.Stat?): View {
-        val width = (resources.displayMetrics.widthPixels - dp(32)) / COLUMNS - dp(8)
         val active = timers.any { it.id == type.id }
         val format = deps.weekStatsInteractor()::format
-        val today = stat?.todayMs ?: 0
-        val average = stat?.averageMs ?: 0
+        val color = deps.colorMapper().mapToColorInt(type.color, false)
         return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            val color = deps.colorMapper().mapToColorInt(type.color, false)
-            val darker = Color.rgb(Color.red(color) * 3 / 5, Color.green(color) * 3 / 5, Color.blue(color) * 3 / 5)
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(color, darker)).apply {
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(if (active) 3 else 1), if (active) Color.WHITE else 0x66FFFFFF)
-            }
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(14), dp(8))
+            background = rounded(if (active) 0x40FFFFFF else 0x14FFFFFF, 18)
 
-            val title = LinearLayout(this@UnlockActivity).apply { gravity = Gravity.CENTER_VERTICAL }
-            title.addView(icon(type, 22))
-            title.addView(
-                text(type.name, 14f).apply {
+            val badge = LinearLayout(this@UnlockActivity).apply {
+                gravity = Gravity.CENTER
+                background = rounded(color, 18).apply { setStroke(dp(1), 0x66FFFFFF) }
+                addView(icon(type, 19))
+            }
+            addView(badge, LinearLayout.LayoutParams(dp(36), dp(36)))
+            addView(
+                text(type.name, 15f).apply {
                     gravity = Gravity.START
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    setPadding(dp(8), 0, 0, 0)
+                    setPadding(dp(12), 0, dp(8), 0)
                 },
                 LinearLayout.LayoutParams(0, -2, 1f),
             )
-            addView(title)
-
-            val numbers = LinearLayout(this@UnlockActivity).apply { gravity = Gravity.BOTTOM }
-            numbers.addView(
-                text(format(today), 30f).apply {
-                    typeface = Typeface.DEFAULT_BOLD
-                    includeFontPadding = false
-                },
-            )
-            numbers.addView(
-                text(" today", 12f).apply { setTextColor(0xCCFFFFFF.toInt()) },
-            )
-            addView(numbers, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-
-            // Today compared with the usual day of this week.
-            val track = LinearLayout(this@UnlockActivity).apply {
-                background = rounded(0x40000000, 3)
-                weightSum = 1f
-            }
-            val part = if (average > 0) (today.toFloat() / average).coerceAtMost(1f) else 0f
-            track.addView(
-                View(this@UnlockActivity).apply { background = rounded(Color.WHITE, 3) },
-                LinearLayout.LayoutParams(0, -1, part),
-            )
-            addView(track, LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(6) })
-
-            addView(
-                text("Week ${format(stat?.weekMs ?: 0)}  •  avg ${format(average)}", 12f).apply {
-                    gravity = Gravity.CENTER
-                    maxLines = 1
-                    setPadding(0, dp(3), 0, dp(3))
-                    background = rounded(0x40000000, 10)
-                },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) },
-            )
+            addView(column(format(stat?.todayMs ?: 0), 17f, 0xFFFFFFFF.toInt()))
+            addView(column(format(stat?.averageMs ?: -1), 14f, 0xA6FFFFFF.toInt()))
 
             layoutParams = GridLayout.LayoutParams().apply {
-                this.width = width
+                width = resources.displayMetrics.widthPixels - dp(32)
                 height = GridLayout.LayoutParams.WRAP_CONTENT
-                setMargins(dp(4), dp(4), dp(4), dp(4))
-            }
-            setOnTouchListener { view, event ->
-                val size = when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> 0.95f
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 1f
-                    else -> null
-                }
-                if (size != null) view.animate().scaleX(size).scaleY(size).setDuration(80).start()
-                false
+                setMargins(0, dp(3), 0, dp(3))
             }
             setOnClickListener { onTile(type, timers, startOnly = false) }
             setOnLongClickListener {
@@ -413,6 +370,20 @@ class UnlockActivity : Activity() {
                 true
             }
         }
+    }
+
+    private fun column(value: String, size: Float, color: Int) = text(value, size).apply {
+        setTextColor(color)
+        gravity = Gravity.END
+        maxLines = 1
+        layoutParams = LinearLayout.LayoutParams(dp(60), -2)
+    }
+
+    private fun tableHeader(): View = LinearLayout(this).apply {
+        setPadding(dp(10), 0, dp(14), 0)
+        addView(View(this@UnlockActivity), LinearLayout.LayoutParams(0, 1, 1f))
+        addView(column("Today", 11f, 0x99FFFFFF.toInt()))
+        addView(column("Avg", 11f, 0x99FFFFFF.toInt()))
     }
 
     private fun runningCard(type: RecordType, timer: RunningRecord): View {
@@ -475,7 +446,7 @@ class UnlockActivity : Activity() {
     }
 
     companion object {
-        private const val COLUMNS = 2
+        private const val COLUMNS = 1
 
         /** Set once the user is done, so unlocking does not show the screen a second time. */
         var dismissed = false

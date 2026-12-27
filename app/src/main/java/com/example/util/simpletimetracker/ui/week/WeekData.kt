@@ -16,7 +16,14 @@ class WeekData(
     val todayIndex: Int,
     val daysPassed: Int,
     val start: Long,
-)
+) {
+    /** Finished days that have something recorded: today is left out of averages. */
+    val averageDays: List<Int> = (0 until if (todayIndex >= 0) todayIndex else 7)
+        .filter { day -> byType.values.any { it[day] > 0 } }
+
+    fun average(times: LongArray): Long? =
+        if (averageDays.isEmpty()) null else averageDays.sumOf { times[it] } / averageDays.size
+}
 
 /** [shift] is 0 for this week, -1 for the last one. */
 suspend fun loadWeek(deps: UnlockEntryPoint, startOfDayShift: Long, shift: Int): WeekData {
