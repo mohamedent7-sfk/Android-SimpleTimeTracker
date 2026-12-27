@@ -1,5 +1,7 @@
 package com.example.util.simpletimetracker.feature_running_records.interactor
 
+import com.example.util.simpletimetracker.feature_base_adapter.hint.HintViewData
+import com.example.util.simpletimetracker.domain.record.interactor.WeekStatsInteractor
 import com.example.util.simpletimetracker.core.R
 import com.example.util.simpletimetracker.core.interactor.ActivityFilterViewDataInteractor
 import com.example.util.simpletimetracker.core.interactor.ActivitySuggestionViewDataInteractor
@@ -44,6 +46,7 @@ class RunningRecordsViewDataInteractor @Inject constructor(
     private val filterGoalsByDayOfWeekInteractor: FilterGoalsByDayOfWeekInteractor,
     private val activitySuggestionViewDataInteractor: ActivitySuggestionViewDataInteractor,
     private val recordsShortcutsViewDataInteractor: RecordsShortcutsViewDataInteractorImpl,
+    private val weekStatsInteractor: WeekStatsInteractor,
 ) {
 
     suspend fun getViewData(
@@ -253,12 +256,27 @@ class RunningRecordsViewDataInteractor @Inject constructor(
             ).let(::listOf)
         }
 
+        val weekStats = weekStatsInteractor.execute()
+        val statsViewData = recordTypes
+            .filterNot { it.hidden }
+            .mapNotNull { type ->
+                val stat = weekStats[type.id] ?: return@mapNotNull null
+                "${type.name}:  today ${weekStatsInteractor.format(stat.todayMs)}" +
+                    "  •  avg ${weekStatsInteractor.format(stat.averageMs)}"
+            }
+            .takeIf { it.isNotEmpty() && actualSearchText.isEmpty() }
+            ?.let { lines ->
+                listOf<ViewHolderType>(HintViewData("This week (Friday → today)\n" + lines.joinToString("\n")))
+            }
+            .orEmpty()
+
         return@withContext listOf(
             runningRecordsViewData,
             searchViewData,
             suggestionsViewData,
             filtersViewData,
             recordTypesViewData,
+            statsViewData,
             shortcutsViewData,
         ).filter {
             it.isNotEmpty()

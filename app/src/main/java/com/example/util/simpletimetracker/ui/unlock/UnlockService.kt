@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
@@ -23,8 +24,17 @@ class UnlockService : Service() {
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != Intent.ACTION_USER_PRESENT) return
             if (!Settings.canDrawOverlays(context)) return
+            when (intent.action) {
+                // Get the screen ready while it is off, so it is already there on the lock screen.
+                Intent.ACTION_SCREEN_OFF -> {
+                    if (getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL) return
+                    UnlockActivity.dismissed = false
+                }
+                // For phones that do not let apps draw over the lock screen.
+                Intent.ACTION_USER_PRESENT -> if (UnlockActivity.dismissed) return
+                else -> return
+            }
             runCatching {
                 context.startActivity(
                     Intent(context, UnlockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -38,7 +48,7 @@ class UnlockService : Service() {
         ContextCompat.registerReceiver(
             this,
             receiver,
-            IntentFilter(Intent.ACTION_USER_PRESENT),
+            IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_OFF) },
             // Sent by the system lock screen; a protected broadcast, so other apps cannot fake it.
             ContextCompat.RECEIVER_EXPORTED,
         )

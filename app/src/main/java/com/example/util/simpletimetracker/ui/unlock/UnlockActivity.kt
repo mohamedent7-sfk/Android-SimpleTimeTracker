@@ -1,5 +1,12 @@
 package com.example.util.simpletimetracker.ui.unlock
 
+import com.example.util.simpletimetracker.domain.recordTag.model.RecordTag
+import com.example.util.simpletimetracker.domain.record.model.RecordBase
+import com.example.util.simpletimetracker.domain.record.interactor.WeekStatsInteractor
+import android.widget.SeekBar
+import android.view.WindowManager
+import android.os.Build
+import android.app.AlertDialog
 import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
@@ -36,6 +43,13 @@ class UnlockActivity : Activity() {
     private val deps by lazy { unlockEntryPoint() }
     private var busy = false
 
+    /** Minutes of the past time to give to the next tapped activity, null means all of it. */
+    private var portion: Int? = null
+    private var gapStart: Long? = null
+    private lateinit var split: LinearLayout
+    private lateinit var splitText: TextView
+    private lateinit var splitBar: SeekBar
+
     private lateinit var question: TextView
     private lateinit var hint: TextView
     private lateinit var running: LinearLayout
@@ -43,6 +57,12 @@ class UnlockActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+        }
         setContentView(buildLayout())
     }
 
@@ -57,6 +77,15 @@ class UnlockActivity : Activity() {
         val timers = deps.runningRecordInteractor().getAll()
         val now = System.currentTimeMillis()
         val since = if (timers.isEmpty()) pastStart(now) else null
+        val stats = deps.weekStatsInteractor().execute()
+        gapStart = since
+        portion = null
+        split.visibility = if (since != null) View.VISIBLE else View.GONE
+        if (since != null) {
+            splitBar.max = TimeUnit.MILLISECONDS.toMinutes(now - since).toInt()
+            splitBar.progress = splitBar.max
+            showPortion()
+        }
 
         running.removeAllViews()
         timers.forEach { timer ->
@@ -71,10 +100,10 @@ class UnlockActivity : Activity() {
             since != null -> "What have you been doing for the past ${duration(now - since)}?"
             else -> "What are you doing now?"
         }
-        hint.text = if (since != null) "Tap: fill that time   •   Hold: start a timer from now" else "Tap to start a timer"
+        hint.text = if (since != null) "Choose how long, then tap   •   Hold: start a timer now" else "Tap to start a timer"
 
         grid.removeAllViews()
-        types.forEach { type -> grid.addView(tile(type, timers)) }
+        types.forEach { type -> grid.addView(tile(type, timers, stats[type.id])) }
     }
 
     /** End of the last record, if it is recent enough to fill the gap from it. */
@@ -89,26 +118,120 @@ class UnlockActivity : Activity() {
         scope.launch {
             block()
             Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
-            finish()
+            close()
         }
     }
 
     private fun onTile(type: RecordType, timers: List<RunningRecord>, startOnly: Boolean) {
         if (timers.any { it.id == type.id }) {
-            finish()
+            close()
             return
         }
-        act("${type.name} ✓") {
+        if (busy) return
+        scope.launch {
+            val tags = deps.getSelectableTagsInteractor().execute(type.id).filterNot { it.archived }
+            if (tags.isEmpty()) {
+                save(type, timers, startOnly, emptyList())
+            } else {
+                chooseTags(type, tags) { save(type, timers, startOnly, it) }
+            }
+        }
+    }
+
+    private fun chooseTags(type: RecordType, tags: List<RecordTag>, onDone: (List<RecordBase.Tag>) -> Unit) {
+        val checked = BooleanArray(tags.size)
+        fun chosen() = tags.filterIndexed { index, _ -> checked[index] }.map { RecordBase.Tag(it.id, null) }
+        AlertDialog.Builder(this)
+            .setTitle("${type.name}: tags")
+            .setMultiChoiceItems(tags.map { it.name }.toTypedArray(), checked) { _, index, value ->
+                checked[index] = value
+            }
+            .setPositiveButton("Save") { _, _ -> onDone(chosen()) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun save(type: RecordType, timers: List<RunningRecord>, startOnly: Boolean, tags: List<RecordBase.Tag>) {
+        if (busy) return
+        busy = true
+        val minutes = portion
+        scope.launch {
             val now = System.currentTimeMillis()
-            val since = if (timers.isEmpty() && !startOnly) pastStart(now) else null
+            val since = if (timers.isEmpty() && !startOnly) gapStart else null
+            var more = false
             if (since != null) {
+                val end = minutes?.let { since + TimeUnit.MINUTES.toMillis(it.toLong()) }?.coerceAtMost(now) ?: now
                 deps.addRecordMediator().add(
-                    Record(typeId = type.id, timeStarted = since, timeEnded = now, comment = "", tags = emptyList()),
+                    Record(typeId = type.id, timeStarted = since, timeEnded = end, comment = "", tags = tags),
                 )
+                more = now - end >= TimeUnit.MINUTES.toMillis(1)
             } else {
                 timers.forEach { deps.removeRunningRecordMediator().removeWithRecordAdd(it) }
-                deps.addRunningRecordMediator().startTimer(typeId = type.id, tags = emptyList(), comment = "")
+                deps.addRunningRecordMediator().startTimer(typeId = type.id, tags = tags, comment = "")
             }
+            Toast.makeText(applicationContext, "${type.name} ✓", Toast.LENGTH_SHORT).show()
+            // Stay open while part of the past time is still empty.
+            if (more) {
+                load()
+                busy = false
+            } else {
+                close()
+            }
+        }
+    }
+
+    private fun close() {
+        dismissed = true
+        finish()
+    }
+
+    private fun showPortion() {
+        val max = splitBar.max
+        val minutes = portion ?: max
+        splitText.text = if (minutes >= max) {
+            "Give it all: ${duration(TimeUnit.MINUTES.toMillis(max.toLong()))}"
+        } else {
+            "Give ${duration(TimeUnit.MINUTES.toMillis(minutes.toLong()))} of " +
+                duration(TimeUnit.MINUTES.toMillis(max.toLong()))
+        }
+    }
+
+    private fun buildSplit(): LinearLayout {
+        splitText = text("", 15f)
+        splitBar = SeekBar(this).apply {
+            setOnSeekBarChangeListener(
+                object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                        if (!fromUser) return
+                        portion = progress.coerceAtLeast(1).takeIf { it < bar.max }
+                        showPortion()
+                    }
+
+                    override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                    override fun onStopTrackingTouch(bar: SeekBar) = Unit
+                },
+            )
+        }
+        val chips = LinearLayout(this)
+        listOf("All" to 1, "½" to 2, "⅓" to 3, "¼" to 4).forEach { (name, parts) ->
+            val chip = text(name, 15f).apply {
+                setPadding(0, dp(8), 0, dp(8))
+                background = rounded(0x26FFFFFF, 18)
+                setOnClickListener {
+                    val value = (splitBar.max / parts).coerceAtLeast(1)
+                    splitBar.progress = value
+                    portion = value.takeIf { parts > 1 }
+                    showPortion()
+                }
+            }
+            chips.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(8))
+            addView(splitText)
+            addView(splitBar)
+            addView(chips)
         }
     }
 
@@ -145,6 +268,8 @@ class UnlockActivity : Activity() {
             setPadding(0, 0, 0, dp(8))
         }
         column.addView(hint)
+        split = buildSplit()
+        column.addView(split)
 
         grid = GridLayout(this).apply { columnCount = COLUMNS }
         column.addView(
@@ -155,7 +280,7 @@ class UnlockActivity : Activity() {
             text("Dismiss", 15f).apply {
                 setPadding(0, dp(14), 0, dp(14))
                 background = rounded(0x1FFFFFFF, 26)
-                setOnClickListener { finish() }
+                setOnClickListener { close() }
             },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) },
         )
@@ -172,7 +297,7 @@ class UnlockActivity : Activity() {
         return column
     }
 
-    private fun tile(type: RecordType, timers: List<RunningRecord>): View {
+    private fun tile(type: RecordType, timers: List<RunningRecord>, stat: WeekStatsInteractor.Stat?): View {
         val width = (resources.displayMetrics.widthPixels - dp(32)) / COLUMNS - dp(8)
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -189,9 +314,15 @@ class UnlockActivity : Activity() {
                     setPadding(0, dp(6), 0, 0)
                 },
             )
+            val format = deps.weekStatsInteractor()::format
+            addView(
+                text(if (stat == null) "" else "${format(stat.todayMs)} • ~${format(stat.averageMs)}", 10f).apply {
+                    setTextColor(0xD9FFFFFF.toInt())
+                },
+            )
             layoutParams = GridLayout.LayoutParams().apply {
                 this.width = width
-                height = dp(100)
+                height = dp(112)
                 setMargins(dp(4), dp(4), dp(4), dp(4))
             }
             setOnClickListener { onTile(type, timers, startOnly = false) }
@@ -261,7 +392,10 @@ class UnlockActivity : Activity() {
         return if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min"
     }
 
-    private companion object {
-        const val COLUMNS = 3
+    companion object {
+        private const val COLUMNS = 3
+
+        /** Set once the user is done, so unlocking does not show the screen a second time. */
+        var dismissed = false
     }
 }

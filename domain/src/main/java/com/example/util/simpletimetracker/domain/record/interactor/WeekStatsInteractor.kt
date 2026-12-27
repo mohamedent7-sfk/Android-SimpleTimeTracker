@@ -1,0 +1,51 @@
+package com.example.util.simpletimetracker.domain.record.interactor
+
+import com.example.util.simpletimetracker.domain.prefs.interactor.PrefsInteractor
+import com.example.util.simpletimetracker.domain.record.model.Range
+import com.example.util.simpletimetracker.domain.record.model.RecordBase
+import java.util.Calendar
+import java.util.Locale
+import javax.inject.Inject
+
+/** Time of today and the daily average of the week that starts on Friday, for each activity. */
+class WeekStatsInteractor @Inject constructor(
+    private val recordInteractor: RecordInteractor,
+    private val runningRecordInteractor: RunningRecordInteractor,
+    private val prefsInteractor: PrefsInteractor,
+) {
+
+    data class Stat(val todayMs: Long, val averageMs: Long)
+
+    suspend fun execute(): Map<Long, Stat> {
+        val now = System.currentTimeMillis()
+        val shift = prefsInteractor.getStartOfDayShift()
+        val today = Calendar.getInstance().apply {
+            timeInMillis = now - shift
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val days = (today.get(Calendar.DAY_OF_WEEK) - Calendar.FRIDAY + 7) % 7 + 1
+        val todayStart = today.timeInMillis + shift
+        val weekStart = (today.clone() as Calendar).apply { add(Calendar.DATE, 1 - days) }.timeInMillis + shift
+
+        val records: List<RecordBase> = recordInteractor.getWithParams(
+            RecordInteractor.GetParam.FromRange(Range(weekStart, now)),
+        ) + runningRecordInteractor.getAll()
+
+        fun time(list: List<RecordBase>, from: Long): Long = list.sumOf {
+            (minOf(it.timeEnded, now) - maxOf(it.timeStarted, from)).coerceAtLeast(0)
+        }
+
+        return records
+            .groupBy { it.typeIds.first() }
+            .mapValues { (_, list) -> Stat(time(list, todayStart), time(list, weekStart) / days) }
+            .filterValues { it.averageMs > 0 }
+    }
+
+    fun format(millis: Long): String {
+        val minutes = millis / 60_000
+        return if (minutes >= 60) String.format(Locale.US, "%.1fh", minutes / 60.0) else "${minutes}m"
+    }
+}

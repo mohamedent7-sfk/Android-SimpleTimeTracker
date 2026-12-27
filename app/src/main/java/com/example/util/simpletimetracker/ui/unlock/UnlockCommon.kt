@@ -13,6 +13,8 @@ import com.example.util.simpletimetracker.domain.record.interactor.RecordInterac
 import com.example.util.simpletimetracker.domain.record.interactor.RemoveRunningRecordMediator
 import com.example.util.simpletimetracker.domain.record.interactor.RunningRecordInteractor
 import com.example.util.simpletimetracker.domain.recordType.interactor.RecordTypeInteractor
+import com.example.util.simpletimetracker.domain.record.interactor.WeekStatsInteractor
+import com.example.util.simpletimetracker.domain.recordTag.interactor.GetSelectableTagsInteractor
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -29,6 +31,8 @@ interface UnlockEntryPoint {
     fun removeRunningRecordMediator(): RemoveRunningRecordMediator
     fun iconMapper(): IconMapper
     fun colorMapper(): ColorMapper
+    fun weekStatsInteractor(): WeekStatsInteractor
+    fun getSelectableTagsInteractor(): GetSelectableTagsInteractor
 }
 
 fun Context.unlockEntryPoint(): UnlockEntryPoint =

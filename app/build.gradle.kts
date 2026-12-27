@@ -30,6 +30,8 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            // Same package and key as before, but without the slow debugging mode.
+            isDebuggable = false
             isMinifyEnabled = true
             isCrunchPngs = false
             proguardFiles(
