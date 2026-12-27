@@ -25,3 +25,6 @@
 -keep class androidx.concurrent.futures.CallbackToFutureAdapter { *; }
 -keep class androidx.concurrent.futures.ResolvableFuture { *; }
 -keep class com.google.common.util.concurrent.ListenableFuture { *; }
+
+# Opened by class name from settings.
+-keep class com.example.util.simpletimetracker.ui.unlock.** { *; }
