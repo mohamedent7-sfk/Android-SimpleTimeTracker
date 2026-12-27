@@ -14,7 +14,7 @@ class WeekStatsInteractor @Inject constructor(
     private val prefsInteractor: PrefsInteractor,
 ) {
 
-    data class Stat(val todayMs: Long, val averageMs: Long)
+    data class Stat(val todayMs: Long, val averageMs: Long, val weekMs: Long)
 
     suspend fun execute(): Map<Long, Stat> {
         val now = System.currentTimeMillis()
@@ -40,7 +40,10 @@ class WeekStatsInteractor @Inject constructor(
 
         return records
             .groupBy { it.typeIds.first() }
-            .mapValues { (_, list) -> Stat(time(list, todayStart), time(list, weekStart) / days) }
+            .mapValues { (_, list) ->
+                val week = time(list, weekStart)
+                Stat(time(list, todayStart), week / days, week)
+            }
             .filterValues { it.averageMs > 0 }
     }
 

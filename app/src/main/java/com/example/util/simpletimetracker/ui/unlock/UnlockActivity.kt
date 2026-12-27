@@ -104,7 +104,7 @@ class UnlockActivity : Activity() {
             in 12..16 -> "Good afternoon 🌤"
             else -> "Good evening 🌙"
         }
-        greeting.text = "$hello   •   ${duration(parts.sumOf { it.second })} recorded today"
+        greeting.text = "$hello  •  ${duration(parts.sumOf { it.second })} today"
         today.removeAllViews()
         today.addView(StripView(this, parts), LinearLayout.LayoutParams(-1, -1))
 
@@ -259,13 +259,13 @@ class UnlockActivity : Activity() {
     private fun buildLayout(): View {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(20), dp(16), dp(12))
+            setPadding(dp(16), dp(8), dp(16), dp(12))
         }
         column.addView(
             TextClock(this).apply {
                 format12Hour = "h:mm"
                 format24Hour = "HH:mm"
-                textSize = 64f
+                textSize = 46f
                 typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL)
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
@@ -280,13 +280,13 @@ class UnlockActivity : Activity() {
                 gravity = Gravity.CENTER
             },
         )
-        greeting = text("", 15f).apply { setPadding(0, dp(14), 0, dp(6)) }
+        greeting = text("", 14f).apply { setPadding(0, dp(8), 0, dp(6)) }
         column.addView(greeting)
         today = LinearLayout(this)
         column.addView(today, LinearLayout.LayoutParams(-1, dp(8)))
         running = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(running)
-        question = text("", 19f).apply { setPadding(0, dp(20), 0, dp(4)) }
+        question = text("", 17f).apply { setPadding(0, dp(12), 0, dp(2)) }
         column.addView(question)
         hint = text("", 12f).apply {
             setTextColor(0x80FFFFFF.toInt())
@@ -324,7 +324,7 @@ class UnlockActivity : Activity() {
         )
         ViewCompat.setOnApplyWindowInsetsListener(column) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(dp(16), bars.top + dp(20), dp(16), bars.bottom + dp(12))
+            view.setPadding(dp(16), bars.top + dp(4), dp(16), bars.bottom + dp(10))
             insets
         }
         return column
@@ -332,43 +332,80 @@ class UnlockActivity : Activity() {
 
     private fun tile(type: RecordType, timers: List<RunningRecord>, stat: WeekStatsInteractor.Stat?): View {
         val width = (resources.displayMetrics.widthPixels - dp(32)) / COLUMNS - dp(8)
+        val active = timers.any { it.id == type.id }
+        val format = deps.weekStatsInteractor()::format
+        val today = stat?.todayMs ?: 0
+        val average = stat?.averageMs ?: 0
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(6), dp(8), dp(6), dp(8))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
             val color = deps.colorMapper().mapToColorInt(type.color, false)
             val darker = Color.rgb(Color.red(color) * 3 / 5, Color.green(color) * 3 / 5, Color.blue(color) * 3 / 5)
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(color, darker)).apply {
-                cornerRadius = dp(28).toFloat()
-                setStroke(dp(if (timers.any { it.id == type.id }) 3 else 1), if (timers.any { it.id == type.id }) Color.WHITE else 0x40FFFFFF)
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(if (active) 3 else 1), if (active) Color.WHITE else 0x66FFFFFF)
+            }
+
+            val title = LinearLayout(this@UnlockActivity).apply { gravity = Gravity.CENTER_VERTICAL }
+            title.addView(icon(type, 22))
+            title.addView(
+                text(type.name, 14f).apply {
+                    gravity = Gravity.START
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(dp(8), 0, 0, 0)
+                },
+                LinearLayout.LayoutParams(0, -2, 1f),
+            )
+            addView(title)
+
+            val numbers = LinearLayout(this@UnlockActivity).apply { gravity = Gravity.BOTTOM }
+            numbers.addView(
+                text(format(today), 30f).apply {
+                    typeface = Typeface.DEFAULT_BOLD
+                    includeFontPadding = false
+                },
+            )
+            numbers.addView(
+                text(" today", 12f).apply { setTextColor(0xCCFFFFFF.toInt()) },
+            )
+            addView(numbers, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+
+            // Today compared with the usual day of this week.
+            val track = LinearLayout(this@UnlockActivity).apply {
+                background = rounded(0x40000000, 3)
+                weightSum = 1f
+            }
+            val part = if (average > 0) (today.toFloat() / average).coerceAtMost(1f) else 0f
+            track.addView(
+                View(this@UnlockActivity).apply { background = rounded(Color.WHITE, 3) },
+                LinearLayout.LayoutParams(0, -1, part),
+            )
+            addView(track, LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(6) })
+
+            addView(
+                text("Week ${format(stat?.weekMs ?: 0)}  •  avg ${format(average)}", 12f).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    setPadding(0, dp(3), 0, dp(3))
+                    background = rounded(0x40000000, 10)
+                },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) },
+            )
+
+            layoutParams = GridLayout.LayoutParams().apply {
+                this.width = width
+                height = GridLayout.LayoutParams.WRAP_CONTENT
+                setMargins(dp(4), dp(4), dp(4), dp(4))
             }
             setOnTouchListener { view, event ->
                 val size = when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> 0.93f
+                    MotionEvent.ACTION_DOWN -> 0.95f
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 1f
                     else -> null
                 }
                 if (size != null) view.animate().scaleX(size).scaleY(size).setDuration(80).start()
                 false
-            }
-            addView(icon(type, 34))
-            addView(
-                text(type.name, 13f).apply {
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                    setPadding(0, dp(6), 0, 0)
-                },
-            )
-            val format = deps.weekStatsInteractor()::format
-            addView(
-                text(if (stat == null) "" else "${format(stat.todayMs)} • ~${format(stat.averageMs)}", 10f).apply {
-                    setTextColor(0xD9FFFFFF.toInt())
-                },
-            )
-            layoutParams = GridLayout.LayoutParams().apply {
-                this.width = width
-                height = dp(112)
-                setMargins(dp(4), dp(4), dp(4), dp(4))
             }
             setOnClickListener { onTile(type, timers, startOnly = false) }
             setOnLongClickListener {
@@ -438,7 +475,7 @@ class UnlockActivity : Activity() {
     }
 
     companion object {
-        private const val COLUMNS = 3
+        private const val COLUMNS = 2
 
         /** Set once the user is done, so unlocking does not show the screen a second time. */
         var dismissed = false
