@@ -11,11 +11,12 @@
     <application
         android:name=".TimeTrackerApp"
         android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:icon="@mipmap/ic_motime"
+        android:roundIcon="@mipmap/ic_motime"
+        android:label="MoTime"
         android:localeConfig="@xml/locales_config"
         android:theme="@style/AppThemeStarting"
-        tools:replace="android:theme"
+        tools:replace="android:theme,android:icon,android:label,android:roundIcon"
         tools:targetApi="tiramisu">
 
         <activity
