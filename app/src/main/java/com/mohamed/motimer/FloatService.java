@@ -33,6 +33,8 @@ public class FloatService extends Service {
     static final String START = "start";
     static final String TOGGLE = "toggle";
     static final String CLOSE = "close";
+    static final String STYLE = "style";
+    static boolean shown;
     private static final String CHANNEL = "timer";
     private static final long MINUTE = 60000;
 
@@ -51,7 +53,13 @@ public class FloatService extends Service {
     private WindowManager windows;
     private WindowManager.LayoutParams params;
     private LinearLayout root;
+    private LinearLayout buttons;
     private LinearLayout tools;
+    private boolean open;
+    /** Where the circle itself is, whether or not the buttons are showing. */
+    private int bubbleX;
+    private int bubbleY;
+    private final Runnable autoHide = () -> showControls(false);
     private BubbleView bubble;
     private TextView label;
     private PowerManager.WakeLock wakeLock;
@@ -100,6 +108,7 @@ public class FloatService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (STYLE.equals(action)) removeBubble();
         showBubble();
         if (START.equals(action)) resume();
         else if (TOGGLE.equals(action)) toggle();
@@ -307,8 +316,8 @@ public class FloatService extends Service {
         if (bubble == null || preset == null) return;
         String text = finished ? "Done ✓" : Store.time(remaining);
         float left = finished ? 1f : total > 0 ? (float) remaining / total : 0f;
-        int color = finished || rest ? 0xFF34D399 : running ? 0xFF0A84FF : 0xFFFFB020;
-        bubble.set(text, left, color);
+        int mode = finished || rest ? BubbleView.BREAK : running ? BubbleView.WORKING : BubbleView.PAUSED;
+        bubble.set(text, left, mode);
         String rounds = round + "/" + preset.optInt("rounds", 1);
         label.setText(rest ? "Break " + rounds : rounds);
     }
@@ -323,15 +332,23 @@ public class FloatService extends Service {
         view.setTextColor(0xFFFFFFFF);
         view.setTextSize(18);
         view.setGravity(Gravity.CENTER);
-        GradientDrawable back = new GradientDrawable();
-        back.setColor(0xE607124A);
-        back.setCornerRadius(dp(18));
-        back.setStroke(dp(1), 0xFFB38CFF);
-        view.setBackground(back);
-        view.setOnClickListener(click);
-        view.setMinWidth(dp(36));
-        view.setMinHeight(dp(36));
+        view.setIncludeFontPadding(false);
+        view.setBackground(Style.round(Style.COLORS[Style.theme(this)], dp(19)));
+        view.setOnClickListener(v -> {
+            click.onClick(v);
+            keepOpen();
+        });
         return view;
+    }
+
+    private void addButton(LinearLayout row, TextView button) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(38), dp(38));
+        p.setMargins(dp(3), dp(3), dp(3), dp(3));
+        row.addView(button, p);
+    }
+
+    private int bubbleSize() {
+        return dp(Style.SIZES[Style.size(this)]);
     }
 
     private void showBubble() {
@@ -340,51 +357,96 @@ public class FloatService extends Service {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        LinearLayout buttons = new LinearLayout(this);
-        TextView plus = pill("+", v -> adjust(1));
+        buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.CENTER);
         TextView minus = pill("−", v -> adjust(-1));
+        TextView plus = pill("+", v -> adjust(1));
         plus.setOnLongClickListener(v -> {
             adjust(5);
+            keepOpen();
             return true;
         });
         minus.setOnLongClickListener(v -> {
             adjust(-5);
+            keepOpen();
             return true;
         });
-        buttons.addView(plus, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        buttons.addView(new View(this), new LinearLayout.LayoutParams(dp(36), 1));
-        buttons.addView(minus, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        root.addView(buttons);
+        addButton(buttons, plus);
+        buttons.addView(new View(this), new LinearLayout.LayoutParams(dp(38), 1));
+        addButton(buttons, minus);
+        root.addView(buttons, new LinearLayout.LayoutParams(-2, dp(44)));
 
         bubble = new BubbleView(this);
-        root.addView(bubble, new LinearLayout.LayoutParams(dp(92), dp(92)));
+        root.addView(bubble, new LinearLayout.LayoutParams(bubbleSize(), bubbleSize()));
 
-        label = pill("", v -> toggleTools());
-        label.setTextSize(13);
-        label.setPadding(dp(12), dp(2), dp(12), dp(2));
-        label.setMinHeight(dp(28));
-        root.addView(label, new LinearLayout.LayoutParams(-2, dp(28)));
+        label = pill("", v -> showControls(!open));
+        label.setTextSize(12);
+        label.setPadding(dp(10), 0, dp(10), 0);
+        root.addView(label, new LinearLayout.LayoutParams(-2, dp(22)));
 
         tools = new LinearLayout(this);
-        tools.addView(pill("↺", v -> reset()), new LinearLayout.LayoutParams(dp(36), dp(36)));
-        tools.addView(pill("⏭", v -> skip()), new LinearLayout.LayoutParams(dp(36), dp(36)));
-        tools.addView(pill("✕", v -> close()), new LinearLayout.LayoutParams(dp(36), dp(36)));
+        tools.setGravity(Gravity.CENTER);
+        addButton(tools, pill("↺", v -> reset()));
+        addButton(tools, pill("⏭", v -> skip()));
+        addButton(tools, pill("✕", v -> close()));
+        root.addView(tools, new LinearLayout.LayoutParams(-2, dp(44)));
+
+        open = false;
+        buttons.setVisibility(View.GONE);
         tools.setVisibility(View.GONE);
-        root.addView(tools);
 
         params = new WindowManager.LayoutParams(-2, -2,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.START;
-        params.x = Store.prefs(this).getInt("x",
-                getResources().getDisplayMetrics().widthPixels - dp(130));
-        params.y = Store.prefs(this).getInt("y", dp(220));
+        bubbleX = Store.prefs(this).getInt("x",
+                getResources().getDisplayMetrics().widthPixels - dp(100));
+        bubbleY = Store.prefs(this).getInt("y", dp(220));
+        place();
         bubble.setOnTouchListener(new Drag());
         windows.addView(root, params);
+        shown = true;
     }
 
-    private void toggleTools() {
-        tools.setVisibility(tools.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+    private void removeBubble() {
+        handler.removeCallbacks(autoHide);
+        if (root != null) windows.removeView(root);
+        root = null;
+        bubble = null;
+        shown = false;
+    }
+
+    /** Keeps the circle on screen, and the buttons too when they are showing. */
+    private void place() {
+        int screen = getResources().getDisplayMetrics().widthPixels;
+        int size = bubbleSize();
+        bubbleX = Math.max(0, Math.min(screen - size, bubbleX));
+        bubbleY = Math.max(0, bubbleY);
+        if (open) {
+            int width = Math.max(size, dp(132));
+            params.x = Math.max(0, Math.min(screen - width, bubbleX + size / 2 - width / 2));
+            params.y = Math.max(0, bubbleY - dp(44));
+        } else {
+            params.x = bubbleX;
+            params.y = bubbleY;
+        }
+    }
+
+    private void showControls(boolean show) {
+        handler.removeCallbacks(autoHide);
+        if (root == null) return;
+        open = show;
+        buttons.setVisibility(show ? View.VISIBLE : View.GONE);
+        tools.setVisibility(show ? View.VISIBLE : View.GONE);
+        place();
+        windows.updateViewLayout(root, params);
+        keepOpen();
+    }
+
+    /** The buttons hide by themselves after a few seconds without use. */
+    private void keepOpen() {
+        handler.removeCallbacks(autoHide);
+        if (open) handler.postDelayed(autoHide, 5000);
     }
 
     /** Tap: pause or go. Hold: more buttons. Move: drag. */
@@ -397,7 +459,7 @@ public class FloatService extends Service {
         private boolean held;
         private final Runnable hold = () -> {
             held = true;
-            toggleTools();
+            showControls(!open);
         };
 
         @Override
@@ -406,8 +468,8 @@ public class FloatService extends Service {
                 case MotionEvent.ACTION_DOWN:
                     downX = e.getRawX();
                     downY = e.getRawY();
-                    startX = params.x;
-                    startY = params.y;
+                    startX = bubbleX;
+                    startY = bubbleY;
                     moved = false;
                     held = false;
                     handler.postDelayed(hold, ViewConfiguration.getLongPressTimeout());
@@ -420,14 +482,15 @@ public class FloatService extends Service {
                         handler.removeCallbacks(hold);
                     }
                     if (moved && root != null) {
-                        params.x = startX + (int) dx;
-                        params.y = startY + (int) dy;
+                        bubbleX = startX + (int) dx;
+                        bubbleY = startY + (int) dy;
+                        place();
                         windows.updateViewLayout(root, params);
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
                     handler.removeCallbacks(hold);
-                    if (moved) Store.prefs(FloatService.this).edit().putInt("x", params.x).putInt("y", params.y).apply();
+                    if (moved) Store.prefs(FloatService.this).edit().putInt("x", bubbleX).putInt("y", bubbleY).apply();
                     else if (!held) toggle();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
@@ -471,9 +534,7 @@ public class FloatService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
-        if (root != null) windows.removeView(root);
-        root = null;
-        bubble = null;
+        removeBubble();
         if (wakeLock.isHeld()) wakeLock.release();
         super.onDestroy();
     }

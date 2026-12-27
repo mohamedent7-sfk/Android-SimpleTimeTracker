@@ -127,7 +127,9 @@ public class MainActivity extends Activity {
         JSONArray presets = Store.presets(this);
         for (int i = 0; i < presets.length(); i++) addSpaced(card(presets.optJSONObject(i)));
         addSpaced(text("Tap a timer to float it. Hold it to edit or delete.\n"
-                + "On the floating circle: tap = pause, hold = reset / skip / close, hold + or − = 5 min.", 12, 0x99FFFFFF));
+                + "On the floating circle: tap = pause, hold = show + − reset skip close, hold + or − = 5 min.", 12, 0x99FFFFFF));
+
+        addStyle();
 
         addSpaced(text("Last 7 days", 18, 0xFFFFFFFF));
         long[] minutes = new long[7];
@@ -160,11 +162,48 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void addStyle() {
+        addSpaced(text("Colour", 18, 0xFFFFFFFF));
+        LinearLayout colors = new LinearLayout(this);
+        for (int i = 0; i < Style.NAMES.length; i++) {
+            int index = i;
+            BubbleView dot = new BubbleView(this);
+            dot.theme = i;
+            dot.set(Style.theme(this) == i ? "✓" : "", 1f, BubbleView.WORKING);
+            dot.setContentDescription(Style.NAMES[i]);
+            dot.setOnClickListener(v -> choose("theme", index));
+            colors.addView(dot, new LinearLayout.LayoutParams(0, dp(52), 1));
+        }
+        addSpaced(colors);
+        addSpaced(text("Size", 18, 0xFFFFFFFF));
+        LinearLayout sizes = new LinearLayout(this);
+        for (int i = 0; i < Style.SIZES.length; i++) {
+            int index = i;
+            TextView chip = text(Style.SIZE_NAMES[i], 14, 0xFFFFFFFF);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(0, dp(12), 0, dp(12));
+            chip.setBackground(back(Style.size(this) == i ? Style.COLORS[Style.theme(this)][3] : 0xFF1A1E45, 20));
+            chip.setOnClickListener(v -> choose("size", index));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            p.setMargins(dp(4), 0, dp(4), 0);
+            sizes.addView(chip, p);
+        }
+        addSpaced(sizes);
+    }
+
+    private void choose(String key, int value) {
+        Store.prefs(this).edit().putInt(key, value).apply();
+        if (FloatService.shown) {
+            startForegroundService(new Intent(this, FloatService.class).setAction(FloatService.STYLE));
+        }
+        show();
+    }
+
     private View card(JSONObject preset) {
         LinearLayout card = new LinearLayout(this);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(14), dp(14), dp(14), dp(14));
-        card.setBackground(back(0xFF1A1E45, 22));
+        card.setBackground(Style.round(Style.COLORS[Style.theme(this)], dp(22)));
 
         JSONObject state = preset.optJSONObject("state");
         long total = preset.optInt("minutes") * 60000L;
@@ -176,7 +215,7 @@ public class MainActivity extends Activity {
             round = state.optInt("round", 1);
         }
         BubbleView bubble = new BubbleView(this);
-        bubble.set(Store.time(left), total > 0 ? (float) left / total : 0, 0xFF0A84FF);
+        bubble.set(Store.time(left), total > 0 ? (float) left / total : 0, BubbleView.WORKING);
         card.addView(bubble, new LinearLayout.LayoutParams(dp(76), dp(76)));
 
         int rest = preset.optInt("rest");
