@@ -1,5 +1,10 @@
 package com.example.util.simpletimetracker.ui.unlock
 
+import com.example.util.simpletimetracker.ui.week.WeekActivity
+import com.example.util.simpletimetracker.ui.week.StripView
+import java.util.Calendar
+import android.view.MotionEvent
+import android.content.Intent
 import com.example.util.simpletimetracker.domain.recordTag.model.RecordTag
 import com.example.util.simpletimetracker.domain.record.model.RecordBase
 import com.example.util.simpletimetracker.domain.record.interactor.WeekStatsInteractor
@@ -50,6 +55,8 @@ class UnlockActivity : Activity() {
     private lateinit var splitText: TextView
     private lateinit var splitBar: SeekBar
 
+    private lateinit var greeting: TextView
+    private lateinit var today: LinearLayout
     private lateinit var question: TextView
     private lateinit var hint: TextView
     private lateinit var running: LinearLayout
@@ -86,6 +93,20 @@ class UnlockActivity : Activity() {
             splitBar.progress = splitBar.max
             showPortion()
         }
+
+        val parts = types.mapNotNull { type ->
+            val time = stats[type.id]?.todayMs ?: 0
+            if (time > 0) deps.colorMapper().mapToColorInt(type.color, false) to time else null
+        }
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val hello = when (hour) {
+            in 4..11 -> "Good morning ☀️"
+            in 12..16 -> "Good afternoon 🌤"
+            else -> "Good evening 🌙"
+        }
+        greeting.text = "$hello   •   ${duration(parts.sumOf { it.second })} recorded today"
+        today.removeAllViews()
+        today.addView(StripView(this, parts), LinearLayout.LayoutParams(-1, -1))
 
         running.removeAllViews()
         timers.forEach { timer ->
@@ -259,6 +280,10 @@ class UnlockActivity : Activity() {
                 gravity = Gravity.CENTER
             },
         )
+        greeting = text("", 15f).apply { setPadding(0, dp(14), 0, dp(6)) }
+        column.addView(greeting)
+        today = LinearLayout(this)
+        column.addView(today, LinearLayout.LayoutParams(-1, dp(8)))
         running = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(running)
         question = text("", 19f).apply { setPadding(0, dp(20), 0, dp(4)) }
@@ -276,14 +301,22 @@ class UnlockActivity : Activity() {
             ScrollView(this).apply { addView(grid) },
             LinearLayout.LayoutParams(-1, 0, 1f),
         )
-        column.addView(
-            text("Dismiss", 15f).apply {
+        val bottom = LinearLayout(this)
+        listOf(
+            "📊 My week" to {
+                startActivity(Intent(this, WeekActivity::class.java))
+                close()
+            },
+            "Dismiss" to { close() },
+        ).forEach { (name, action) ->
+            val button = text(name, 15f).apply {
                 setPadding(0, dp(14), 0, dp(14))
                 background = rounded(0x1FFFFFFF, 26)
-                setOnClickListener { close() }
-            },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) },
-        )
+                setOnClickListener { action() }
+            }
+            bottom.addView(button, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        }
+        column.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
         column.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
@@ -303,8 +336,20 @@ class UnlockActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(6), dp(8), dp(6), dp(8))
-            background = rounded(deps.colorMapper().mapToColorInt(type.color, false)).apply {
-                if (timers.any { it.id == type.id }) setStroke(dp(3), Color.WHITE)
+            val color = deps.colorMapper().mapToColorInt(type.color, false)
+            val darker = Color.rgb(Color.red(color) * 3 / 5, Color.green(color) * 3 / 5, Color.blue(color) * 3 / 5)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(color, darker)).apply {
+                cornerRadius = dp(28).toFloat()
+                setStroke(dp(if (timers.any { it.id == type.id }) 3 else 1), if (timers.any { it.id == type.id }) Color.WHITE else 0x40FFFFFF)
+            }
+            setOnTouchListener { view, event ->
+                val size = when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> 0.93f
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 1f
+                    else -> null
+                }
+                if (size != null) view.animate().scaleX(size).scaleY(size).setDuration(80).start()
+                false
             }
             addView(icon(type, 34))
             addView(

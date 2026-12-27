@@ -28,3 +28,4 @@
 
 # Opened by class name from settings.
 -keep class com.example.util.simpletimetracker.ui.unlock.** { *; }
+-keep class com.example.util.simpletimetracker.ui.week.** { *; }

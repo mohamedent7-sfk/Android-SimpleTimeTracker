@@ -67,6 +67,13 @@ class SettingsFragment :
     override fun initUi() = with(binding) {
         rvSettingsContent.adapter = contentAdapter
         rvSettingsContent.itemAnimator = null
+        btnSettingsMyWeek.setOnClickListener {
+            val intent = android.content.Intent().setClassName(
+                requireContext(),
+                "com.example.util.simpletimetracker.ui.week.WeekActivity",
+            )
+            startActivity(intent)
+        }
         btnSettingsUnlockScreen.setOnClickListener {
             // The screen lives in the app module, so open it by name.
             val intent = android.content.Intent().setClassName(
