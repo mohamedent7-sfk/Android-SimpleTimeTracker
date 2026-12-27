@@ -39,7 +39,8 @@ class UnlockService : Service() {
             this,
             receiver,
             IntentFilter(Intent.ACTION_USER_PRESENT),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
+            // Sent by the system lock screen; a protected broadcast, so other apps cannot fake it.
+            ContextCompat.RECEIVER_EXPORTED,
         )
     }
 
@@ -72,10 +73,17 @@ class UnlockService : Service() {
             Intent(this, UnlockSetupActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE,
         )
+        val record = PendingIntent.getActivity(
+            this,
+            1,
+            Intent(this, UnlockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_unlock_screen)
             .setContentTitle("Unlock screen is on")
             .setContentIntent(open)
+            .addAction(0, "Record now", record)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
             .build()
