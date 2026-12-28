@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
+import android.media.Ringtone;
 import android.media.RingtoneManager;
 import android.os.Build;
 import android.os.Handler;
@@ -23,6 +24,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
+import android.view.animation.OvershootInterpolator;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import org.json.JSONException;
@@ -261,9 +263,13 @@ public class FloatService extends Service {
         boolean wasBreak = rest;
         int done = round;
         advance();
+        String[] tips = {"💧 Drink some water", "🧍 Stand up and stretch", "👀 Look far away for 20 seconds",
+                "🫁 Take five slow breaths", "🤲 A moment of dhikr"};
         announce(finished ? "🎉 All rounds done. Well done!"
                 : wasBreak ? "Break over. Round " + round + " starts"
-                : "Round " + done + " done ✓" + (rest ? " Break time" : ""));
+                : "Round " + done + " done ✓ " + (rest ? tips[done % tips.length] : ""));
+        wake();
+        if (!wasBreak && bubble != null) bubble.celebrate();
         if (running && preset.optBoolean("auto", true)) {
             endAt = from + remaining;
         } else {
@@ -334,9 +340,15 @@ public class FloatService extends Service {
     }
 
     private void alert() {
+        int sound = Style.sound(this);
+        if (sound == 3) return;
         try {
-            RingtoneManager.getRingtone(this,
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)).play();
+            if (sound != 2) {
+                Ringtone tone = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(
+                        sound == 1 ? RingtoneManager.TYPE_ALARM : RingtoneManager.TYPE_NOTIFICATION));
+                tone.play();
+                handler.postDelayed(tone::stop, 4000);
+            }
             ((Vibrator) getSystemService(VIBRATOR_SERVICE)).vibrate(
                     VibrationEffect.createWaveform(new long[]{0, 500, 200, 500}, -1));
         } catch (RuntimeException ignored) {
@@ -358,7 +370,7 @@ public class FloatService extends Service {
     }
 
     private void fadeNow() {
-        if (root != null && !open) root.animate().alpha(0.55f).setDuration(600).start();
+        if (root != null && !open) root.animate().alpha(Style.FADES[Style.fade(this)]).setDuration(600).start();
     }
 
     /** Fades the circle when it has been left alone. */
@@ -377,6 +389,7 @@ public class FloatService extends Service {
                 : total > 0 ? (float) remaining / total : 0f;
         int mode = finished || rest ? BubbleView.BREAK : !running ? BubbleView.PAUSED
                 : !up && remaining <= MINUTE ? BubbleView.URGENT : BubbleView.WORKING;
+        bubble.breathing = running;
         bubble.set(text, left, mode);
         String rounds = round + "/" + preset.optInt("rounds", 1);
         label.setText(up ? "⏱" : rest ? "Break " + rounds : rounds);
@@ -467,6 +480,9 @@ public class FloatService extends Service {
         bubble.setOnTouchListener(new Drag());
         windows.addView(root, params);
         shown = true;
+        bubble.setScaleX(0.3f);
+        bubble.setScaleY(0.3f);
+        bubble.animate().scaleX(1).scaleY(1).setDuration(400).setInterpolator(new OvershootInterpolator()).start();
         wake();
     }
 
@@ -536,6 +552,7 @@ public class FloatService extends Service {
                     startY = bubbleY;
                     moved = false;
                     held = false;
+                    v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(80).start();
                     wake();
                     handler.postDelayed(hold, ViewConfiguration.getLongPressTimeout());
                     return true;
@@ -554,6 +571,7 @@ public class FloatService extends Service {
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
+                    v.animate().scaleX(1).scaleY(1).setDuration(220).setInterpolator(new OvershootInterpolator()).start();
                     handler.removeCallbacks(hold);
                     wake();
                     if (moved && root != null) {
@@ -567,6 +585,7 @@ public class FloatService extends Service {
                     else if (!held) toggle();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
+                    v.animate().scaleX(1).scaleY(1).setDuration(100).start();
                     handler.removeCallbacks(hold);
                     return true;
                 default:

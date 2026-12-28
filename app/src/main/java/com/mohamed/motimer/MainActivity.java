@@ -45,7 +45,8 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(0xFF0B0E26);
         getWindow().setNavigationBarColor(0xFF0B0E26);
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF0B0E26);
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF0B0E26, 0xFF241D55}));
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(16), dp(16), dp(16), dp(100));
@@ -72,7 +73,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        handler.post(refresh);
+        show();
+        enter();
+        handler.postDelayed(refresh, 3000);
     }
 
     @Override
@@ -108,7 +111,7 @@ public class MainActivity extends Activity {
 
     private void show() {
         list.removeAllViews();
-        list.addView(text("MoTimer", 30, 0xFFFFFFFF));
+        list.addView(header());
 
         addSpaced(hero());
 
@@ -127,8 +130,35 @@ public class MainActivity extends Activity {
                 + "On the floating circle: tap = pause, hold = buttons.", 12, 0x99FFFFFF));
         addWeek();
 
-        addStyle();
 
+    }
+
+    private View header() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(text("MoTimer", 30, 0xFFFFFFFF));
+        words.addView(text(hour >= 4 && hour < 12 ? "Good morning ☀️" : hour >= 12 && hour < 17
+                ? "Good afternoon 🌤" : "Good evening 🌙", 13, 0xB3FFFFFF));
+        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView studio = text("🎨 Style", 15, 0xFFFFFFFF);
+        studio.setPadding(dp(18), dp(10), dp(18), dp(10));
+        studio.setBackground(back(0x26FFFFFF, 22));
+        studio.setOnClickListener(v -> startActivity(new Intent(this, StudioActivity.class)));
+        row.addView(studio);
+        return row;
+    }
+
+    /** Cards slide in and the goal ring fills, once each time the app is opened. */
+    private void enter() {
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            child.setAlpha(0f);
+            child.setTranslationY(dp(30));
+            child.animate().alpha(1f).translationY(0).setStartDelay(Math.min(i, 8) * 45L).setDuration(280).start();
+        }
     }
 
     private String amount(long minutes) {
@@ -243,43 +273,6 @@ public class MainActivity extends Activity {
             chart.addView(column, new LinearLayout.LayoutParams(0, -2, 1));
         }
         addSpaced(chart);
-    }
-
-    private void addStyle() {
-        addSpaced(text("Colour", 18, 0xFFFFFFFF));
-        LinearLayout colors = new LinearLayout(this);
-        for (int i = 0; i < Style.NAMES.length; i++) {
-            int index = i;
-            BubbleView dot = new BubbleView(this);
-            dot.theme = i;
-            dot.set(Style.theme(this) == i ? "✓" : "", 1f, BubbleView.WORKING);
-            dot.setContentDescription(Style.NAMES[i]);
-            dot.setOnClickListener(v -> choose("theme", index));
-            colors.addView(dot, new LinearLayout.LayoutParams(0, dp(52), 1));
-        }
-        addSpaced(colors);
-        addSpaced(text("Size", 18, 0xFFFFFFFF));
-        LinearLayout sizes = new LinearLayout(this);
-        for (int i = 0; i < Style.SIZES.length; i++) {
-            int index = i;
-            TextView chip = text(Style.SIZE_NAMES[i], 14, 0xFFFFFFFF);
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(0, dp(12), 0, dp(12));
-            chip.setBackground(back(Style.size(this) == i ? Style.COLORS[Style.theme(this)][3] : 0xFF1A1E45, 20));
-            chip.setOnClickListener(v -> choose("size", index));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
-            p.setMargins(dp(4), 0, dp(4), 0);
-            sizes.addView(chip, p);
-        }
-        addSpaced(sizes);
-    }
-
-    private void choose(String key, int value) {
-        Store.prefs(this).edit().putInt(key, value).apply();
-        if (FloatService.shown) {
-            startForegroundService(new Intent(this, FloatService.class).setAction(FloatService.STYLE));
-        }
-        show();
     }
 
     private View card(JSONObject preset) {
