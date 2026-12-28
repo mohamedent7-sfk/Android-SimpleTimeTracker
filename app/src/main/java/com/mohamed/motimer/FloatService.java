@@ -52,9 +52,7 @@ public class FloatService extends Service {
     private long counted;
     /** Counting up instead of down; "remaining" then holds the time passed. */
     private boolean up;
-    private final Runnable fade = () -> {
-        if (root != null && !open) root.animate().alpha(0.55f).setDuration(600).start();
-    };
+    private final Runnable fade = this::fadeNow;
 
     private WindowManager windows;
     private WindowManager.LayoutParams params;
@@ -357,6 +355,10 @@ public class FloatService extends Service {
 
     private int theme() {
         return preset == null ? Style.theme(this) : preset.optInt("theme", Style.theme(this));
+    }
+
+    private void fadeNow() {
+        if (root != null && !open) root.animate().alpha(0.55f).setDuration(600).start();
     }
 
     /** Fades the circle when it has been left alone. */
