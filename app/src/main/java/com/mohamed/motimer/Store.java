@@ -46,7 +46,12 @@ final class Store {
         return o;
     }
 
+    static final long STOPWATCH = -100000;
+
+    /** Negative ids are one-tap timers that are never saved: minus the minutes, or the stopwatch. */
     static JSONObject find(Context c, long id) {
+        if (id == STOPWATCH) return preset(id, "Stopwatch", 0, 1, 0, false);
+        if (id < 0) return preset(id, "Quick " + -id, (int) -id, 1, 0, true);
         JSONArray all = presets(c);
         for (int i = 0; i < all.length(); i++) {
             JSONObject o = all.optJSONObject(i);

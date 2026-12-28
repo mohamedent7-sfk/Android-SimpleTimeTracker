@@ -110,11 +110,7 @@ public class MainActivity extends Activity {
         list.removeAllViews();
         list.addView(text("MoTimer", 30, 0xFFFFFFFF));
 
-        long[] today = Store.totals(this, Store.day(System.currentTimeMillis()));
-        TextView summary = text("Today:  " + today[1] + " rounds  •  " + today[0] + " min", 18, 0xFFFFFFFF);
-        summary.setPadding(dp(18), dp(18), dp(18), dp(18));
-        summary.setBackground(back(0xFF2A2463, 20));
-        addSpaced(summary);
+        addSpaced(hero());
 
         if (!Settings.canDrawOverlays(this)) {
             TextView allow = text("Tap here to allow “Display over other apps”", 16, 0xFFFFFFFF);
@@ -124,42 +120,129 @@ public class MainActivity extends Activity {
             addSpaced(allow);
         }
 
+        addSpaced(quickRow());
         JSONArray presets = Store.presets(this);
         for (int i = 0; i < presets.length(); i++) addSpaced(card(presets.optJSONObject(i)));
         addSpaced(text("Tap a timer to float it. Hold it to edit or delete.\n"
-                + "On the floating circle: tap = pause, hold = show + − reset skip close, hold + or − = 5 min.", 12, 0x99FFFFFF));
+                + "On the floating circle: tap = pause, hold = buttons.", 12, 0x99FFFFFF));
+        addWeek();
 
         addStyle();
 
-        addSpaced(text("Last 7 days", 18, 0xFFFFFFFF));
-        long[] minutes = new long[7];
-        long[] rounds = new long[7];
-        String[] names = new String[7];
-        long max = 1;
-        for (int i = 0; i < 7; i++) {
+    }
+
+    private String amount(long minutes) {
+        return minutes < 60 ? minutes + "m" : minutes / 60 + "h " + minutes % 60 + "m";
+    }
+
+    /** Days in a row with at least one minute recorded; today does not break it until it is over. */
+    private int streak() {
+        int days = 0;
+        for (int back = 0; back < 3650; back++) {
             Calendar c = Calendar.getInstance();
-            c.add(Calendar.DAY_OF_MONTH, -i);
-            long[] t = Store.totals(this, Store.day(c.getTimeInMillis()));
-            minutes[i] = t[0];
-            rounds[i] = t[1];
-            names[i] = new SimpleDateFormat("EEE", Locale.US).format(c.getTime());
-            max = Math.max(max, t[0]);
+            c.add(Calendar.DAY_OF_MONTH, -back);
+            if (Store.totals(this, Store.day(c.getTimeInMillis()))[0] > 0) days++;
+            else if (back > 0) break;
         }
+        return days;
+    }
+
+    private View hero() {
+        long[] today = Store.totals(this, Store.day(System.currentTimeMillis()));
+        int goal = Store.prefs(this).getInt("goal", 180);
+        LinearLayout card = new LinearLayout(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        card.setBackground(Style.round(Style.COLORS[Style.theme(this)], dp(28)));
+        BubbleView ring = new BubbleView(this);
+        long percent = today[0] * 100 / goal;
+        ring.set(percent + "%", Math.min(1f, today[0] / (float) goal),
+                percent >= 100 ? BubbleView.BREAK : BubbleView.WORKING);
+        card.addView(ring, new LinearLayout.LayoutParams(dp(120), dp(120)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(14), 0, 0, 0);
+        words.addView(text(amount(today[0]), 30, 0xFFFFFFFF));
+        words.addView(text("of " + amount(goal) + " goal today", 13, 0xCCFFFFFF));
+        words.addView(text("✅ " + today[1] + " rounds    🔥 " + streak() + " day streak", 14, 0xFFFFFFFF));
+        words.addView(text(percent >= 100 ? "Goal reached! 🎉" : "Tap to change the goal", 12, 0x99FFFFFF));
+        card.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        card.setOnClickListener(v -> editGoal());
+        return card;
+    }
+
+    private void editGoal() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(24), dp(12), dp(24), 0);
+        EditText input = field(form, "Minutes per day", "" + Store.prefs(this).getInt("goal", 180), true);
+        new AlertDialog.Builder(this)
+                .setTitle("Daily goal")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (d, w) -> {
+                    Store.prefs(this).edit().putInt("goal", number(input, 5, 1440, 180)).apply();
+                    show();
+                })
+                .show();
+    }
+
+    private View quickRow() {
+        LinearLayout row = new LinearLayout(this);
+        long[] ids = {-5, -15, -25, -45, Store.STOPWATCH};
+        for (long id : ids) {
+            TextView chip = text(id == Store.STOPWATCH ? "⏱" : -id + "m", 15, 0xFFFFFFFF);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(0, dp(14), 0, dp(14));
+            chip.setBackground(back(0xFF1A1E45, 22));
+            chip.setOnClickListener(v -> start(id));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            p.setMargins(dp(3), 0, dp(3), 0);
+            row.addView(chip, p);
+        }
+        return row;
+    }
+
+    /** Friday to Thursday, with the average of the finished days that have work. */
+    private void addWeek() {
+        Calendar day = Calendar.getInstance();
+        int today = (day.get(Calendar.DAY_OF_WEEK) - Calendar.FRIDAY + 7) % 7;
+        day.add(Calendar.DAY_OF_MONTH, -today);
+        long[] minutes = new long[7];
+        long max = 1;
+        long week = 0;
+        long finished = 0;
+        int count = 0;
         for (int i = 0; i < 7; i++) {
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.addView(text(names[i], 13, 0xB3FFFFFF), new LinearLayout.LayoutParams(dp(44), -2));
-            LinearLayout track = new LinearLayout(this);
-            track.setWeightSum(max);
-            View bar = new View(this);
-            bar.setBackground(back(0xFF0A84FF, 6));
-            track.addView(bar, new LinearLayout.LayoutParams(0, dp(12), minutes[i]));
-            row.addView(track, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView value = text(minutes[i] + " min · " + rounds[i], 12, 0xB3FFFFFF);
-            value.setGravity(Gravity.END);
-            row.addView(value, new LinearLayout.LayoutParams(dp(90), -2));
-            addSpaced(row);
+            minutes[i] = Store.totals(this, Store.day(day.getTimeInMillis()))[0];
+            day.add(Calendar.DAY_OF_MONTH, 1);
+            max = Math.max(max, minutes[i]);
+            week += minutes[i];
+            if (i < today && minutes[i] > 0) {
+                finished += minutes[i];
+                count++;
+            }
         }
+        addSpaced(text("This week", 18, 0xFFFFFFFF));
+        addSpaced(text("Total " + amount(week) + "   •   Average "
+                + (count > 0 ? amount(finished / count) : "—"), 13, 0xB3FFFFFF));
+        LinearLayout chart = new LinearLayout(this);
+        chart.setGravity(Gravity.BOTTOM);
+        chart.setPadding(dp(8), dp(12), dp(8), dp(8));
+        chart.setBackground(back(0xFF141738, 22));
+        String[] names = {"Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"};
+        for (int i = 0; i < 7; i++) {
+            LinearLayout column = new LinearLayout(this);
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.setGravity(Gravity.CENTER_HORIZONTAL);
+            column.addView(text(minutes[i] > 0 ? amount(minutes[i]) : "", 9, 0xCCFFFFFF));
+            View bar = new View(this);
+            bar.setBackground(back(minutes[i] > 0 ? Style.COLORS[Style.theme(this)][3] : 0x22FFFFFF, 7));
+            column.addView(bar, new LinearLayout.LayoutParams(dp(18), dp(6) + (int) (dp(90) * minutes[i] / max)));
+            column.addView(text(names[i], 11, i == today ? 0xFFFFFFFF : 0x80FFFFFF));
+            chart.addView(column, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        addSpaced(chart);
     }
 
     private void addStyle() {
@@ -203,7 +286,8 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(14), dp(14), dp(14), dp(14));
-        card.setBackground(Style.round(Style.COLORS[Style.theme(this)], dp(22)));
+        int theme = preset.optInt("theme", Style.theme(this));
+        card.setBackground(Style.round(Style.COLORS[theme], dp(22)));
 
         JSONObject state = preset.optJSONObject("state");
         long total = preset.optInt("minutes") * 60000L;
@@ -215,6 +299,7 @@ public class MainActivity extends Activity {
             round = state.optInt("round", 1);
         }
         BubbleView bubble = new BubbleView(this);
+        bubble.theme = theme;
         bubble.set(Store.time(left), total > 0 ? (float) left / total : 0, BubbleView.WORKING);
         card.addView(bubble, new LinearLayout.LayoutParams(dp(76), dp(76)));
 
@@ -305,6 +390,24 @@ public class MainActivity extends Activity {
         auto.setText("Start the next one automatically");
         auto.setChecked(v.optBoolean("auto", true));
         form.addView(auto);
+        form.addView(text("Colour of this timer", 13, 0xB3FFFFFF));
+        int[] colour = {v.optInt("theme", Style.theme(this))};
+        LinearLayout dots = new LinearLayout(this);
+        BubbleView[] views = new BubbleView[Style.NAMES.length];
+        for (int i = 0; i < views.length; i++) {
+            int index = i;
+            views[i] = new BubbleView(this);
+            views[i].theme = i;
+            views[i].set(colour[0] == i ? "✓" : "", 1f, BubbleView.WORKING);
+            views[i].setOnClickListener(x -> {
+                colour[0] = index;
+                for (int j = 0; j < views.length; j++) {
+                    views[j].set(j == index ? "✓" : "", 1f, BubbleView.WORKING);
+                }
+            });
+            dots.addView(views[i], new LinearLayout.LayoutParams(0, dp(44), 1));
+        }
+        form.addView(dots);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(form);
         new AlertDialog.Builder(this)
@@ -314,9 +417,14 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Save", (d, w) -> {
                     if (old != null) stopTimer();
                     long id = v.optLong("id");
-                    Store.put(this, id, Store.preset(id, name.getText().toString().trim(),
+                    JSONObject saved = Store.preset(id, name.getText().toString().trim(),
                             number(minutes, 1, 600, 45), number(rounds, 1, 99, 4),
-                            number(rest, 0, 120, 0), auto.isChecked()));
+                            number(rest, 0, 120, 0), auto.isChecked());
+                    try {
+                        saved.put("theme", colour[0]);
+                    } catch (JSONException ignored) {
+                    }
+                    Store.put(this, id, saved);
                     show();
                 })
                 .show();

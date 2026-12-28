@@ -17,6 +17,7 @@ final class BubbleView extends View {
     static final int WORKING = 0;
     static final int PAUSED = 1;
     static final int BREAK = 2;
+    static final int URGENT = 3;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF ring = new RectF();
@@ -40,8 +41,8 @@ final class BubbleView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         int[] c = Style.COLORS[theme];
-        int start = mode == BREAK ? 0xFFBBF7D0 : c[2];
-        int end = mode == BREAK ? 0xFF22C55E : c[3];
+        int start = mode == BREAK ? 0xFFBBF7D0 : mode == URGENT ? 0xFFFECACA : c[2];
+        int end = mode == BREAK ? 0xFF22C55E : mode == URGENT ? 0xFFEF4444 : c[3];
         float size = Math.min(getWidth(), getHeight());
         float center = size / 2f;
         float stroke = size * 0.07f;

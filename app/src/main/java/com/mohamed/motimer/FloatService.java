@@ -36,6 +36,7 @@ public class FloatService extends Service {
     static final String STYLE = "style";
     static boolean shown;
     private static final String CHANNEL = "timer";
+    private static final String ALERTS = "alerts";
     private static final long MINUTE = 60000;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -49,6 +50,11 @@ public class FloatService extends Service {
     private long endAt;
     /** Time of this round that is already in the log. */
     private long counted;
+    /** Counting up instead of down; "remaining" then holds the time passed. */
+    private boolean up;
+    private final Runnable fade = () -> {
+        if (root != null && !open) root.animate().alpha(0.55f).setDuration(600).start();
+    };
 
     private WindowManager windows;
     private WindowManager.LayoutParams params;
@@ -68,8 +74,8 @@ public class FloatService extends Service {
         @Override
         public void run() {
             if (!running) return;
-            while (running && System.currentTimeMillis() >= endAt) phaseEnded();
-            if (running) remaining = endAt - System.currentTimeMillis();
+            while (running && !up && System.currentTimeMillis() >= endAt) phaseEnded();
+            if (running) remaining = current();
             draw();
             if (running) handler.postDelayed(this, 250);
         }
@@ -84,6 +90,12 @@ public class FloatService extends Service {
         wakeLock.setReferenceCounted(false);
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(CHANNEL, "Timer", NotificationManager.IMPORTANCE_LOW));
+        NotificationChannel alerts = new NotificationChannel(ALERTS, "Round finished",
+                NotificationManager.IMPORTANCE_HIGH);
+        // The service already rings and vibrates.
+        alerts.setSound(null, null);
+        alerts.enableVibration(false);
+        getSystemService(NotificationManager.class).createNotificationChannel(alerts);
     }
 
     @Override
@@ -98,6 +110,7 @@ public class FloatService extends Service {
             long id = intent.getLongExtra("id", 0);
             if (preset == null || preset.optLong("id") != id) {
                 if (preset != null) park();
+                removeBubble();
                 load(id);
             }
         } else if (preset == null) {
@@ -122,8 +135,19 @@ public class FloatService extends Service {
         return preset.optInt(rest ? "rest" : "minutes", 1) * MINUTE;
     }
 
+    private long current() {
+        long now = System.currentTimeMillis();
+        return up ? now - endAt : Math.max(0, endAt - now);
+    }
+
+    private long anchor() {
+        long now = System.currentTimeMillis();
+        return up ? now - remaining : now + remaining;
+    }
+
     private void newPhase() {
-        total = phaseLength();
+        up = preset.optInt("minutes") == 0;
+        total = up ? 0 : phaseLength();
         remaining = total;
         counted = 0;
     }
@@ -169,6 +193,7 @@ public class FloatService extends Service {
 
     /** Remembers where this preset stopped. */
     private void savePreset() {
+        if (preset.optLong("id") < 0) return;
         JSONObject saved = Store.find(this, preset.optLong("id"));
         if (saved == null) return;
         try {
@@ -181,7 +206,7 @@ public class FloatService extends Service {
 
     private void logWork() {
         if (rest || finished) return;
-        long done = total - remaining - counted;
+        long done = (up ? remaining : total - remaining) - counted;
         if (done >= MINUTE) {
             Store.log(this, preset.optString("name"), done, false);
             counted += done;
@@ -189,7 +214,7 @@ public class FloatService extends Service {
     }
 
     private void park() {
-        if (running) remaining = Math.max(0, endAt - System.currentTimeMillis());
+        if (running) remaining = current();
         running = false;
         handler.removeCallbacks(tick);
         logWork();
@@ -204,14 +229,14 @@ public class FloatService extends Service {
             newPhase();
         }
         running = true;
-        endAt = System.currentTimeMillis() + remaining;
+        endAt = anchor();
         handler.removeCallbacks(tick);
         handler.post(tick);
     }
 
     private void toggle() {
         if (running) {
-            remaining = Math.max(0, endAt - System.currentTimeMillis());
+            remaining = current();
             running = false;
             handler.removeCallbacks(tick);
         } else {
@@ -222,11 +247,11 @@ public class FloatService extends Service {
 
     private void adjust(int minutes) {
         if (finished) return;
-        if (running) remaining = Math.max(0, endAt - System.currentTimeMillis());
+        if (running) remaining = current();
         long delta = Math.max(minutes * MINUTE, -remaining);
         remaining += delta;
-        total += delta;
-        if (running) endAt = System.currentTimeMillis() + remaining;
+        if (!up) total += delta;
+        if (running) endAt = anchor();
         changed();
     }
 
@@ -235,7 +260,12 @@ public class FloatService extends Service {
         if (!rest) Store.log(this, preset.optString("name"), total - counted, true);
         alert();
         long from = endAt;
+        boolean wasBreak = rest;
+        int done = round;
         advance();
+        announce(finished ? "🎉 All rounds done. Well done!"
+                : wasBreak ? "Break over. Round " + round + " starts"
+                : "Round " + done + " done ✓" + (rest ? " Break time" : ""));
         if (running && preset.optBoolean("auto", true)) {
             endAt = from + remaining;
         } else {
@@ -262,10 +292,11 @@ public class FloatService extends Service {
 
     private void skip() {
         if (finished) return;
-        if (running) remaining = Math.max(0, endAt - System.currentTimeMillis());
+        if (running) remaining = current();
         logWork();
-        advance();
-        if (running) endAt = System.currentTimeMillis() + remaining;
+        if (up) newPhase();
+        else advance();
+        if (running) endAt = anchor();
         changed();
     }
 
@@ -275,6 +306,8 @@ public class FloatService extends Service {
             rest = false;
             finished = false;
         }
+        if (running) remaining = current();
+        if (up) logWork();
         running = false;
         handler.removeCallbacks(tick);
         newPhase();
@@ -296,7 +329,7 @@ public class FloatService extends Service {
         } catch (JSONException ignored) {
         }
         savePreset();
-        if (running) wakeLock.acquire(remaining + 10000);
+        if (running && !up) wakeLock.acquire(remaining + 10000);
         else if (wakeLock.isHeld()) wakeLock.release();
         draw();
         foreground();
@@ -312,14 +345,39 @@ public class FloatService extends Service {
         }
     }
 
+    private void announce(String text) {
+        getSystemService(NotificationManager.class).notify(8, new Notification.Builder(this, ALERTS)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(preset.optString("name"))
+                .setContentText(text)
+                .setTimeoutAfter(5 * MINUTE)
+                .setAutoCancel(true)
+                .build());
+    }
+
+    private int theme() {
+        return preset == null ? Style.theme(this) : preset.optInt("theme", Style.theme(this));
+    }
+
+    /** Fades the circle when it has been left alone. */
+    private void wake() {
+        handler.removeCallbacks(fade);
+        if (root == null) return;
+        root.animate().cancel();
+        root.setAlpha(1f);
+        handler.postDelayed(fade, 8000);
+    }
+
     private void draw() {
         if (bubble == null || preset == null) return;
         String text = finished ? "Done ✓" : Store.time(remaining);
-        float left = finished ? 1f : total > 0 ? (float) remaining / total : 0f;
-        int mode = finished || rest ? BubbleView.BREAK : running ? BubbleView.WORKING : BubbleView.PAUSED;
+        float left = finished ? 1f : up ? (remaining % MINUTE) / (float) MINUTE
+                : total > 0 ? (float) remaining / total : 0f;
+        int mode = finished || rest ? BubbleView.BREAK : !running ? BubbleView.PAUSED
+                : !up && remaining <= MINUTE ? BubbleView.URGENT : BubbleView.WORKING;
         bubble.set(text, left, mode);
         String rounds = round + "/" + preset.optInt("rounds", 1);
-        label.setText(rest ? "Break " + rounds : rounds);
+        label.setText(up ? "⏱" : rest ? "Break " + rounds : rounds);
     }
 
     private int dp(int value) {
@@ -333,7 +391,7 @@ public class FloatService extends Service {
         view.setTextSize(18);
         view.setGravity(Gravity.CENTER);
         view.setIncludeFontPadding(false);
-        view.setBackground(Style.round(Style.COLORS[Style.theme(this)], dp(19)));
+        view.setBackground(Style.round(Style.COLORS[theme()], dp(19)));
         view.setOnClickListener(v -> {
             click.onClick(v);
             keepOpen();
@@ -377,6 +435,7 @@ public class FloatService extends Service {
         root.addView(buttons, new LinearLayout.LayoutParams(-2, dp(44)));
 
         bubble = new BubbleView(this);
+        bubble.theme = theme();
         root.addView(bubble, new LinearLayout.LayoutParams(bubbleSize(), bubbleSize()));
 
         label = pill("", v -> showControls(!open));
@@ -406,10 +465,12 @@ public class FloatService extends Service {
         bubble.setOnTouchListener(new Drag());
         windows.addView(root, params);
         shown = true;
+        wake();
     }
 
     private void removeBubble() {
         handler.removeCallbacks(autoHide);
+        handler.removeCallbacks(fade);
         if (root != null) windows.removeView(root);
         root = null;
         bubble = null;
@@ -440,6 +501,7 @@ public class FloatService extends Service {
         tools.setVisibility(show ? View.VISIBLE : View.GONE);
         place();
         windows.updateViewLayout(root, params);
+        wake();
         keepOpen();
     }
 
@@ -472,6 +534,7 @@ public class FloatService extends Service {
                     startY = bubbleY;
                     moved = false;
                     held = false;
+                    wake();
                     handler.postDelayed(hold, ViewConfiguration.getLongPressTimeout());
                     return true;
                 case MotionEvent.ACTION_MOVE:
@@ -490,6 +553,14 @@ public class FloatService extends Service {
                     return true;
                 case MotionEvent.ACTION_UP:
                     handler.removeCallbacks(hold);
+                    wake();
+                    if (moved && root != null) {
+                        // Rest against the nearer side of the screen.
+                        int screen = getResources().getDisplayMetrics().widthPixels;
+                        bubbleX = bubbleX + bubbleSize() / 2 < screen / 2 ? 0 : screen - bubbleSize();
+                        place();
+                        windows.updateViewLayout(root, params);
+                    }
                     if (moved) Store.prefs(FloatService.this).edit().putInt("x", bubbleX).putInt("y", bubbleY).apply();
                     else if (!held) toggle();
                     return true;
@@ -518,7 +589,7 @@ public class FloatService extends Service {
                 .setOnlyAlertOnce(true)
                 .setOngoing(true);
         if (running) {
-            builder.setWhen(endAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true);
+            builder.setWhen(endAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(!up);
         }
         if (preset != null) {
             builder.addAction(new Notification.Action.Builder(null, running ? "Pause" : "Start", command(TOGGLE, 1)).build());
