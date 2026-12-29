@@ -12,8 +12,8 @@ data class StatisticsViewData(
     @ColorInt val color: Int,
     val icon: RecordTypeIcon?,
     val transitionName: String?,
-    // Daily average since Friday, shown beside the name.
-    val average: String = "",
+    // Last days and week mean, shown under the name.
+    val details: String = "",
 ) : ViewHolderType {
 
     override fun getUniqueId(): Long = id

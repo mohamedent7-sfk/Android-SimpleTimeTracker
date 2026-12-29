@@ -44,7 +44,7 @@ class RunningRecordView @JvmOverloads constructor(
     var itemColor: Int = 0
         set(value) {
             field = value
-            setCardBackgroundColor(value)
+            Neon.apply(this, value)
             setStripesColor(value)
             setNowIconColor(value)
         }
@@ -109,6 +109,7 @@ class RunningRecordView @JvmOverloads constructor(
         cardElevation = resources.getDimensionPixelOffset(R.dimen.record_type_card_elevation).toFloat()
         preventCornerOverlap = false
         useCompatPadding = true
+        Neon.apply(this, itemColor.takeIf { it != 0 } ?: Color.BLACK)
     }
 
     private fun initAttrs(
@@ -212,7 +213,7 @@ class RunningRecordView @JvmOverloads constructor(
     }
 
     private fun setStripesColor(@ColorInt value: Int) {
-        ColorUtils.normalizeLightness(value, factor = 0.03f)
+        ColorUtils.normalizeLightness(Neon.fill(value), factor = 0.03f)
             .also(binding.viewRecordItemStripeStart::setBackgroundColor)
             .also(binding.viewRecordItemStripeEnd::setBackgroundColor)
     }

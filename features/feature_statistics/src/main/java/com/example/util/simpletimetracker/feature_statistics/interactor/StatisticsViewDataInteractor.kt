@@ -29,7 +29,9 @@ import com.example.util.simpletimetracker.feature_statistics.viewData.Statistics
 import com.example.util.simpletimetracker.feature_views.pieChart.PiePortion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import com.example.util.simpletimetracker.core.mapper.StatisticsViewDataMapper as CoreStatisticsViewDataMapper
@@ -133,7 +135,16 @@ class StatisticsViewDataInteractor @Inject constructor(
             hasTransitions = true,
         )
         val averages = getWeekAverages(rangeLength, shift, startOfDayShift, filterType, filteredIds)
-        val listWithAverages = list.map { it.copy(average = averages[it.id].orEmpty()) }
+        val lastDays = getLastDays(rangeLength, shift, startOfDayShift, filterType, filteredIds)
+        val listWithAverages = list.map { item ->
+            val details = listOfNotNull(
+                lastDays.takeIf { it.isNotEmpty() }?.joinToString(" · ") { (day, times) ->
+                    "$day ${times[item.id]?.let(::formatShort) ?: "—"}"
+                },
+                averages[item.id]?.let { "Week mean $it" },
+            )
+            item.copy(details = details.joinToString("\n"))
+        }
         // Don't show goals in the future if there is no records there.
         val goalsList = if (
             (shift > 0 && statistics.isEmpty()) ||
@@ -214,7 +225,7 @@ class StatisticsViewDataInteractor @Inject constructor(
         return@withContext result
     }
 
-    // Daily average from Friday up to the shown day (or through the shown week).
+    // Daily mean from Friday up to the shown day (or through the shown week).
     private suspend fun getWeekAverages(
         rangeLength: RangeLength,
         shift: Int,
@@ -261,12 +272,44 @@ class StatisticsViewDataInteractor @Inject constructor(
             range = Range(start, end),
             forceSeconds = false,
         ).associate {
-            val minutes = it.data.duration / days / 60_000
-            it.id to if (minutes >= 60) {
-                String.format(Locale.US, "%.1fh", minutes / 60.0)
-            } else {
-                "${minutes}m"
-            }
+            it.id to formatShort(it.data.duration / days)
+        }
+    }
+
+    // The three days before the shown day, newest first.
+    private suspend fun getLastDays(
+        rangeLength: RangeLength,
+        shift: Int,
+        startOfDayShift: Long,
+        filterType: ChartFilterType,
+        filteredIds: List<Long>,
+    ): List<Pair<String, Map<Long, Long>>> {
+        if (rangeLength !is RangeLength.Day) return emptyList()
+        return (1..3).map { back ->
+            val range = timeMapper.getRangeStartAndEnd(
+                rangeLength = RangeLength.Day,
+                shift = shift - back,
+                firstDayOfWeek = DayOfWeek.FRIDAY,
+                startOfDayShift = startOfDayShift,
+            )
+            val name = SimpleDateFormat("EEE", Locale.US)
+                .format(Date(range.timeStarted - startOfDayShift))
+            val times = statisticsMediator.getStatistics(
+                filterType = filterType,
+                filteredIds = filteredIds,
+                range = range,
+                forceSeconds = false,
+            ).associate { it.id to it.data.duration }
+            name to times
+        }
+    }
+
+    private fun formatShort(millis: Long): String {
+        val minutes = millis / 60_000
+        return if (minutes >= 60) {
+            String.format(Locale.US, "%.1fh", minutes / 60.0)
+        } else {
+            "${minutes}m"
         }
     }
 

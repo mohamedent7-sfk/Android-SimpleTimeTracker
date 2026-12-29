@@ -34,10 +34,16 @@ class StatisticsView @JvmOverloads constructor(
             binding.tvStatisticsItemName.text = itemName
         }
 
+    var itemDetails: String = ""
+        set(value) {
+            field = value
+            binding.tvStatisticsItemDetails.setTextOptional(value)
+        }
+
     var itemColor: Int = Color.BLACK
         set(value) {
             field = value
-            setCardBackgroundColor(value)
+            Neon.apply(this, value)
             setDividerColor()
         }
 
@@ -78,6 +84,7 @@ class StatisticsView @JvmOverloads constructor(
         cardElevation = resources.getDimensionPixelOffset(R.dimen.record_type_card_elevation).toFloat()
         preventCornerOverlap = false
         useCompatPadding = true
+        Neon.apply(this, itemColor.takeIf { it != 0 } ?: Color.BLACK)
     }
 
     private fun initAttrs(

@@ -341,6 +341,15 @@ class RecordsViewDataInteractor @Inject constructor(
         showUntrackedInRecords: Boolean,
         showSeconds: Boolean,
     ): List<RecordHolder<Data>> {
+        // Total of the activity in this day, counted up to each record.
+        val sums = mutableMapOf<Long, Long>()
+        val totals = records.sortedBy { it.timeStarted }.associate { record ->
+            val time = min(record.timeEnded, range.timeEnded) - max(record.timeStarted, range.timeStarted)
+            val sum = (sums[record.typeId] ?: 0L) + max(time, 0L)
+            sums[record.typeId] = sum
+            record.id to sum
+        }
+
         val trackedRecordsData = records
             .map { record ->
                 recordsViewDataMapper.map(
@@ -352,7 +361,15 @@ class RecordsViewDataInteractor @Inject constructor(
                     useMilitaryTime = useMilitaryTime,
                     durationFormat = durationFormat,
                     showSeconds = showSeconds,
-                ).let {
+                ).let { data ->
+                    val total = recordViewDataMapper.mapDuration(
+                        timeStarted = 0L,
+                        timeEnded = totals[record.id] ?: 0L,
+                        showSeconds = showSeconds,
+                        durationFormat = durationFormat,
+                    )
+                    data.copy(durationTotal = "Total $total")
+                }.let {
                     RecordHolder<Data>(
                         timeStartedTimestamp = it.timeStartedTimestamp,
                         typeId = record.typeId,

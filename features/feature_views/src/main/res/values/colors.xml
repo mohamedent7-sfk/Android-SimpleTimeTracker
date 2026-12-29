@@ -18,7 +18,7 @@
     <color name="textHintDark">#4D4D4D</color>
 
     <color name="colorBackground">@color/white</color>
-    <color name="colorBackgroundDark">@color/grey_950</color>
+    <color name="colorBackgroundDark">#05050A</color>
 
     <color name="colorSplashBackground">@color/colorBackground</color>
 

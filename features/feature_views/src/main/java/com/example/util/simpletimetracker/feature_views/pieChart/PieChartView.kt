@@ -178,7 +178,7 @@ class PieChartView @JvmOverloads constructor(
             }
             res += Arc(
                 id = segment.id,
-                color = segment.colorInt,
+                color = com.example.util.simpletimetracker.feature_views.Neon.bright(segment.colorInt),
                 drawable = drawable,
                 arcPercent = segmentPercent,
             )

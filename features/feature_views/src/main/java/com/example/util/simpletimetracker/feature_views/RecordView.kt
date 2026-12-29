@@ -40,7 +40,7 @@ class RecordView @JvmOverloads constructor(
 
     var itemColor: Int = Color.BLACK
         set(value) {
-            setCardBackgroundColor(value)
+            Neon.apply(this, value)
             field = value
         }
 
@@ -100,6 +100,7 @@ class RecordView @JvmOverloads constructor(
         cardElevation = resources.getDimensionPixelOffset(R.dimen.record_type_card_elevation).toFloat()
         preventCornerOverlap = false
         useCompatPadding = true
+        Neon.apply(this, itemColor.takeIf { it != 0 } ?: Color.BLACK)
     }
 
     private fun initAttrs(

@@ -99,7 +99,7 @@ class RecordTypeView @JvmOverloads constructor(
             when (value) {
                 is ColorStyle.Solid -> {
                     binding.container.constraintRecordTypeItem.background = null
-                    binding.containerRecordTypeItem.setCardBackgroundColor(value.color)
+                    Neon.apply(binding.containerRecordTypeItem, value.color)
                 }
                 is ColorStyle.LinearGradient -> {
                     gradientDrawable.setGradient(
@@ -108,6 +108,7 @@ class RecordTypeView @JvmOverloads constructor(
                         cornerRadius = binding.containerRecordTypeItem.radius,
                     )
                     binding.container.constraintRecordTypeItem.background = gradientDrawable
+                    binding.containerRecordTypeItem.foreground = null
                     binding.containerRecordTypeItem.setCardBackgroundColor(Color.TRANSPARENT)
                 }
             }
