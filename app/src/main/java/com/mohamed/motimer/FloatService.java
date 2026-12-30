@@ -67,7 +67,6 @@ public class FloatService extends Service {
     private int bubbleY;
     private final Runnable autoHide = () -> showControls(false);
     private BubbleView bubble;
-    private TextView label;
     private PowerManager.WakeLock wakeLock;
 
     private final Runnable tick = new Runnable() {
@@ -392,7 +391,13 @@ public class FloatService extends Service {
         bubble.breathing = running;
         bubble.set(text, left, mode);
         String rounds = round + "/" + preset.optInt("rounds", 1);
-        label.setText(up ? "⏱" : rest ? "Break " + rounds : rounds);
+        bubble.top = !Style.shows(this, "round") ? "" : up ? "⏱" : rest ? "☕ " + rounds : rounds;
+        boolean counting = !up && !finished && total > 0;
+        bubble.percent = counting && Style.shows(this, "percent")
+                ? Math.round(100 * (1 - left)) + "%" : "";
+        bubble.end = counting && Style.shows(this, "end")
+                ? (running ? "" : "❚❚ ") + "End at " + Style.clock(this, System.currentTimeMillis() + remaining) : "";
+        bubble.invalidate();
     }
 
     private int dp(int value) {
@@ -452,11 +457,6 @@ public class FloatService extends Service {
         bubble = new BubbleView(this);
         bubble.theme = theme();
         root.addView(bubble, new LinearLayout.LayoutParams(bubbleSize(), bubbleSize()));
-
-        label = pill("", v -> showControls(!open));
-        label.setTextSize(12);
-        label.setPadding(dp(10), 0, dp(10), 0);
-        root.addView(label, new LinearLayout.LayoutParams(-2, dp(22)));
 
         tools = new LinearLayout(this);
         tools.setGravity(Gravity.CENTER);
@@ -582,7 +582,11 @@ public class FloatService extends Service {
                         windows.updateViewLayout(root, params);
                     }
                     if (moved) Store.prefs(FloatService.this).edit().putInt("x", bubbleX).putInt("y", bubbleY).apply();
-                    else if (!held) toggle();
+                    else if (!held) {
+                        // A tap on the round number at the top opens the buttons.
+                        if (e.getY() < v.getHeight() * 0.33f) showControls(!open);
+                        else toggle();
+                    }
                     return true;
                 case MotionEvent.ACTION_CANCEL:
                     v.animate().scaleX(1).scaleY(1).setDuration(100).start();

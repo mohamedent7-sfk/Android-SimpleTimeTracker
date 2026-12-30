@@ -2,7 +2,11 @@ package com.mohamed.motimer;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.ComposePathEffect;
 import android.graphics.CornerPathEffect;
+import android.graphics.DashPathEffect;
+import android.graphics.PathEffect;
+import android.graphics.Typeface;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -32,12 +36,18 @@ final class BubbleView extends View {
     int theme;
     int shape;
     int font;
+    int look;
+    /** Small labels inside the shape; empty ones are not drawn. */
+    String top = "";
+    String percent = "";
+    String end = "";
 
     BubbleView(Context context) {
         super(context);
         theme = Style.theme(context);
         shape = Style.shape(context);
         font = Style.fontIndex(context);
+        look = Style.look(context);
     }
 
     void set(String text, float left, int mode) {
@@ -68,16 +78,75 @@ final class BubbleView extends View {
             shapePath.lineTo(c, c - s);
             return;
         }
-        int steps = shape == 2 ? 6 : 180;
+        if (shape == 6) {
+            // Superellipse.
+            for (int i = 0; i <= 180; i++) {
+                double a = 2 * Math.PI * i / 180 - Math.PI / 2;
+                double cos = Math.cos(a);
+                double sin = Math.sin(a);
+                float x = c + r * (float) (Math.signum(cos) * Math.sqrt(Math.abs(cos)));
+                float y = c + r * (float) (Math.signum(sin) * Math.sqrt(Math.abs(sin)));
+                if (i == 0) shapePath.moveTo(x, y);
+                else shapePath.lineTo(x, y);
+            }
+            return;
+        }
+        int steps = shape == 2 ? 6 : shape == 4 ? 8 : 240;
+        double turn = shape == 4 ? Math.PI / 8 : 0;
         for (int i = 0; i <= steps; i++) {
-            double angle = 2 * Math.PI * i / steps - Math.PI / 2;
+            double angle = 2 * Math.PI * i / steps - Math.PI / 2 + turn;
+            double wave = angle + Math.PI / 2;
             float radius = shape == 2 ? r * 1.06f
-                    : shape == 3 ? r * (1f + 0.065f * (float) Math.cos(8 * (angle + Math.PI / 2))) : r;
+                    : shape == 3 ? r * (1f + 0.065f * (float) Math.cos(8 * wave))
+                    : shape == 4 ? r * 1.04f
+                    : shape == 5 ? r * (1f + 0.04f * (float) Math.cos(16 * wave))
+                    : shape == 7 ? r * (1f + 0.07f * (float) Math.cos(6 * wave))
+                    : r;
             float x = c + radius * (float) Math.cos(angle);
             float y = c + radius * (float) Math.sin(angle);
             if (i == 0) shapePath.moveTo(x, y);
             else shapePath.lineTo(x, y);
         }
+    }
+
+    /** Water that sinks as the time runs out. */
+    private void liquid(Canvas canvas, float size, int start, int end) {
+        canvas.save();
+        canvas.clipPath(shapePath);
+        float level = size * 0.90f - size * 0.80f * left;
+        double phase = SystemClock.uptimeMillis() / 450.0;
+        for (int layer = 0; layer < 2; layer++) {
+            Path water = new Path();
+            water.moveTo(0, size);
+            for (int i = 0; i <= 40; i++) {
+                float x = size * i / 40f;
+                float y = level + size * 0.022f * (float) Math.sin(i / 40.0 * 4 * Math.PI
+                        + (layer == 0 ? phase : -phase * 0.7 + 2));
+                water.lineTo(x, y);
+            }
+            water.lineTo(size, size);
+            water.close();
+            paint.setColor(((layer == 0 ? end : start) & 0xFFFFFF) | 0x50000000);
+            canvas.drawPath(water, paint);
+        }
+        canvas.restore();
+    }
+
+    private void badge(Canvas canvas, String value, float x, float y, float size, float most, int colour) {
+        if (value.isEmpty()) return;
+        paint.setTypeface(Typeface.DEFAULT_BOLD);
+        paint.setTextSize(size * 0.082f);
+        float width = paint.measureText(value);
+        if (width > size * most) {
+            paint.setTextSize(size * 0.082f * size * most / width);
+            width = size * most;
+        }
+        float half = width / 2 + size * 0.03f;
+        float tall = size * 0.06f;
+        paint.setColor(colour);
+        canvas.drawRoundRect(x - half, y - tall, x + half, y + tall, tall, tall, paint);
+        paint.setColor(0xFFFFFFFF);
+        canvas.drawText(value, x, y - (paint.ascent() + paint.descent()) / 2, paint);
     }
 
     @Override
@@ -98,7 +167,8 @@ final class BubbleView extends View {
         }
 
         paint.setShader(null);
-        paint.setPathEffect(shape == 2 ? new CornerPathEffect(size * 0.09f) : null);
+        boolean corners = shape == 2 || shape == 4;
+        paint.setPathEffect(corners ? new CornerPathEffect(size * 0.09f) : null);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setStyle(Paint.Style.STROKE);
@@ -114,6 +184,13 @@ final class BubbleView extends View {
         canvas.drawPath(shapePath, paint);
 
         paint.setShader(null);
+        if (look == 1) liquid(canvas, size, start, end);
+        if (look == 2) {
+            PathEffect dashes = new DashPathEffect(new float[]{size * 0.012f, size * 0.085f}, 0);
+            paint.setPathEffect(corners
+                    ? new ComposePathEffect(dashes, new CornerPathEffect(size * 0.09f)) : dashes);
+        }
+        if (look == 3) stroke = size * 0.11f;
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(stroke);
         paint.setColor(0x33FFFFFF);
@@ -130,7 +207,7 @@ final class BubbleView extends View {
         paint.setPathEffect(null);
         paint.setStyle(Paint.Style.FILL);
         float[] tip = new float[2];
-        if (left > 0 && left < 1 && shape != 2 && measure.getPosTan(measure.getLength() * left, tip, null)) {
+        if (left > 0 && left < 1 && !corners && look != 2 && measure.getPosTan(measure.getLength() * left, tip, null)) {
             paint.setColor(0xFFFFFFFF);
             canvas.drawCircle(tip[0], tip[1], stroke * 0.62f, paint);
         }
@@ -144,13 +221,19 @@ final class BubbleView extends View {
         if (width > room) paint.setTextSize(size * 0.23f * room / width);
         canvas.drawText(text, center, center - (paint.ascent() + paint.descent()) / 2, paint);
 
-        if (mode == PAUSED) {
+        // The small labels need a circle large enough to read them.
+        if (size >= 70 * getResources().getDisplayMetrics().density) {
+            badge(canvas, top, center, size * 0.27f, size, 0.34f, 0x66000000);
+            badge(canvas, percent, size * 0.15f, size * 0.35f, size, 0.20f, c[3] == 0xFF00E5FF ? 0xFF0E7490 : 0xFF2563EB);
+            badge(canvas, end, center, size * 0.70f, size, 0.52f, mode == PAUSED ? 0xFFB45309 : 0xFFDC2626);
+        }
+        if (mode == PAUSED && (end.isEmpty() || size < 70 * getResources().getDisplayMetrics().density)) {
             paint.setColor(0xFFFBBF24);
             float w = size * 0.028f;
-            float top = center + size * 0.16f;
-            float bottom = top + size * 0.085f;
-            canvas.drawRoundRect(center - w * 1.6f, top, center - w * 0.6f, bottom, w, w, paint);
-            canvas.drawRoundRect(center + w * 0.6f, top, center + w * 1.6f, bottom, w, w, paint);
+            float low = center + size * 0.16f;
+            float high = low + size * 0.085f;
+            canvas.drawRoundRect(center - w * 1.6f, low, center - w * 0.6f, high, w, w, paint);
+            canvas.drawRoundRect(center + w * 0.6f, low, center + w * 1.6f, high, w, w, paint);
         }
 
         long party = SystemClock.uptimeMillis() - partyStart;
@@ -166,6 +249,7 @@ final class BubbleView extends View {
             }
             postInvalidateOnAnimation();
         } else if (breathing) {
+            // Also keeps the water moving.
             postInvalidateDelayed(66);
         }
     }

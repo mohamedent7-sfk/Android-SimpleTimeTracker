@@ -50,12 +50,17 @@ public class StudioActivity extends Activity {
 
         BubbleView preview = new BubbleView(this);
         preview.set("45:00", 0.7f, BubbleView.WORKING);
+        if (Style.shows(this, "round")) preview.top = "1/4";
+        if (Style.shows(this, "percent")) preview.percent = "30%";
+        if (Style.shows(this, "end")) {
+            preview.end = "End at " + Style.clock(this, System.currentTimeMillis() + 45 * 60000);
+        }
         preview.breathing = true;
         int size = dp(Style.SIZES[Style.size(this)]);
         LinearLayout stage = new LinearLayout(this);
         stage.setGravity(Gravity.CENTER);
         stage.addView(preview, new LinearLayout.LayoutParams(size, size));
-        column.addView(stage, new LinearLayout.LayoutParams(-1, dp(150)));
+        column.addView(stage, new LinearLayout.LayoutParams(-1, size + dp(24)));
         preview.setOnClickListener(v -> preview.celebrate());
         if (animate) {
             preview.setScaleX(0.6f);
@@ -64,36 +69,82 @@ public class StudioActivity extends Activity {
         }
 
         column.addView(text("Colour", 16));
-        LinearLayout colours = new LinearLayout(this);
+        LinearLayout colours = null;
         for (int i = 0; i < Style.NAMES.length; i++) {
+            if (i % 6 == 0) {
+                colours = new LinearLayout(this);
+                column.addView(colours);
+            }
             BubbleView dot = new BubbleView(this);
             dot.theme = i;
+            dot.look = 0;
             dot.set(Style.theme(this) == i ? "✓" : "", 1f, BubbleView.WORKING);
             dot.setContentDescription(Style.NAMES[i]);
             int index = i;
             dot.setOnClickListener(v -> choose("theme", index));
             colours.addView(dot, new LinearLayout.LayoutParams(0, dp(52), 1));
         }
-        column.addView(colours);
 
         column.addView(text("Shape", 16));
-        LinearLayout shapes = new LinearLayout(this);
+        LinearLayout shapes = null;
         for (int i = 0; i < Style.SHAPE_NAMES.length; i++) {
+            if (i % 4 == 0) {
+                shapes = new LinearLayout(this);
+                column.addView(shapes);
+            }
             BubbleView dot = new BubbleView(this);
             dot.shape = i;
+            dot.look = 0;
             dot.set(Style.shape(this) == i ? "✓" : "", 1f, BubbleView.WORKING);
             dot.setContentDescription(Style.SHAPE_NAMES[i]);
             int index = i;
             dot.setOnClickListener(v -> choose("shape", index));
             shapes.addView(dot, new LinearLayout.LayoutParams(0, dp(64), 1));
         }
-        column.addView(shapes);
 
+        chips("Look", "look", Style.LOOK_NAMES, Style.look(this), false);
+        switches();
         chips("Font", "font", Style.FONT_NAMES, Style.fontIndex(this), true);
         chips("Size", "size2", Style.SIZE_NAMES, Style.size(this), false);
         chips("When resting", "fade", Style.FADE_NAMES, Style.fade(this), false);
         chips("Sound", "sound", Style.SOUND_NAMES, Style.sound(this), false);
         animate = false;
+    }
+
+    /** Which small labels the timer carries. */
+    private void switches() {
+        TextView heading = text("Show on timer", 16);
+        heading.setPadding(0, dp(14), 0, dp(6));
+        column.addView(heading);
+        LinearLayout row = new LinearLayout(this);
+        String[] keys = {"round", "percent", "end"};
+        String[] names = {"Round 1/4", "Percent", "End time"};
+        for (int i = 0; i < keys.length; i++) {
+            boolean on = Style.shows(this, keys[i]);
+            TextView chip = text((on ? "✓ " : "") + names[i], 14);
+            chip.setPadding(dp(14), dp(10), dp(14), dp(10));
+            GradientDrawable back = new GradientDrawable();
+            back.setCornerRadius(dp(20));
+            back.setColor(on ? Style.COLORS[Style.theme(this)][0] : 0xFF1A1E45);
+            back.setStroke(dp(1), on ? Style.COLORS[Style.theme(this)][3] : 0xFF1A1E45);
+            chip.setBackground(back);
+            String key = "show_" + keys[i];
+            chip.setOnClickListener(v -> {
+                Store.prefs(this).edit().putBoolean(key, !on).apply();
+                restyle();
+                show();
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+            p.setMarginEnd(dp(8));
+            row.addView(chip, p);
+        }
+        column.addView(row);
+    }
+
+    private void restyle() {
+        if (FloatService.shown) {
+            startForegroundService(new Intent(this, FloatService.class).setAction(FloatService.STYLE));
+        }
     }
 
     private void chips(String title, String key, String[] names, int chosen, boolean fonts) {
@@ -125,9 +176,7 @@ public class StudioActivity extends Activity {
 
     private void choose(String key, int value) {
         Store.prefs(this).edit().putInt(key, value).apply();
-        if (FloatService.shown) {
-            startForegroundService(new Intent(this, FloatService.class).setAction(FloatService.STYLE));
-        }
+        restyle();
         animate = !key.equals("sound") && !key.equals("fade");
         show();
     }

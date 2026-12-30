@@ -186,6 +186,7 @@ public class MainActivity extends Activity {
         card.setBackground(Style.round(Style.COLORS[Style.theme(this)], dp(28)));
         BubbleView ring = new BubbleView(this);
         long percent = today[0] * 100 / goal;
+        ring.look = 0;
         ring.set(percent + "%", Math.min(1f, today[0] / (float) goal),
                 percent >= 100 ? BubbleView.BREAK : BubbleView.WORKING);
         card.addView(ring, new LinearLayout.LayoutParams(dp(120), dp(120)));
@@ -293,6 +294,7 @@ public class MainActivity extends Activity {
         }
         BubbleView bubble = new BubbleView(this);
         bubble.theme = theme;
+        bubble.look = 0;
         bubble.set(Store.time(left), total > 0 ? (float) left / total : 0, BubbleView.WORKING);
         card.addView(bubble, new LinearLayout.LayoutParams(dp(76), dp(76)));
 
@@ -386,11 +388,14 @@ public class MainActivity extends Activity {
         form.addView(text("Colour of this timer", 13, 0xB3FFFFFF));
         int[] colour = {v.optInt("theme", Style.theme(this))};
         LinearLayout dots = new LinearLayout(this);
+        dots.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout dotRow = null;
         BubbleView[] views = new BubbleView[Style.NAMES.length];
         for (int i = 0; i < views.length; i++) {
             int index = i;
             views[i] = new BubbleView(this);
             views[i].theme = i;
+            views[i].look = 0;
             views[i].set(colour[0] == i ? "✓" : "", 1f, BubbleView.WORKING);
             views[i].setOnClickListener(x -> {
                 colour[0] = index;
@@ -398,7 +403,11 @@ public class MainActivity extends Activity {
                     views[j].set(j == index ? "✓" : "", 1f, BubbleView.WORKING);
                 }
             });
-            dots.addView(views[i], new LinearLayout.LayoutParams(0, dp(44), 1));
+            if (i % 6 == 0) {
+                dotRow = new LinearLayout(this);
+                dots.addView(dotRow);
+            }
+            dotRow.addView(views[i], new LinearLayout.LayoutParams(0, dp(44), 1));
         }
         form.addView(dots);
         ScrollView scroll = new ScrollView(this);
