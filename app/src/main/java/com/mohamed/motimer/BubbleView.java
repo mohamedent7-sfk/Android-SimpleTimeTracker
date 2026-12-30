@@ -37,6 +37,9 @@ final class BubbleView extends View {
     int shape;
     int font;
     int look;
+    /** Drawn as a small tab on the side of the screen. */
+    boolean tab;
+    boolean tabRight;
     /** Small labels inside the shape; empty ones are not drawn. */
     String top = "";
     String percent = "";
@@ -149,8 +152,50 @@ final class BubbleView extends View {
         canvas.drawText(value, x, y - (paint.ascent() + paint.descent()) / 2, paint);
     }
 
+    private void drawTab(Canvas canvas) {
+        int[] c = Style.COLORS[theme];
+        int colour = mode == BREAK ? 0xFF22C55E : mode == URGENT ? 0xFFEF4444
+                : mode == PAUSED ? 0xFFFBBF24 : c[3];
+        float w = getWidth();
+        float h = getHeight();
+        float line = w * 0.07f;
+        // The outer corners stay off screen, so only the inner side is round.
+        RectF body = tabRight ? new RectF(line, line, w * 1.6f, h - line)
+                : new RectF(-w * 0.6f, line, w - line, h - line);
+        paint.setPathEffect(null);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFFFFF);
+        paint.setShader(new LinearGradient(0, 0, 0, h, c[0], c[1], Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(body, w * 0.45f, w * 0.45f, paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(line);
+        paint.setColor(colour);
+        canvas.drawRoundRect(body, w * 0.45f, w * 0.45f, paint);
+
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFFFFF);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTypeface(Style.font(font));
+        paint.setTextSize(w * 0.38f);
+        // Minutes left, or seconds in the last minute.
+        String[] parts = text.split(":");
+        String small = parts.length == 2
+                ? (parts[0].matches("0+") ? parts[1] + "s" : parts[0] + "m")
+                : parts.length == 3 ? parts[0] + "h" : "✓";
+        canvas.drawText(small, w / 2f, h * 0.45f, paint);
+        paint.setColor(0x44FFFFFF);
+        canvas.drawRoundRect(w * 0.22f, h * 0.66f, w * 0.78f, h * 0.73f, line, line, paint);
+        paint.setColor(colour);
+        canvas.drawRoundRect(w * 0.22f, h * 0.66f, w * (0.22f + 0.56f * left), h * 0.73f, line, line, paint);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
+        if (tab) {
+            drawTab(canvas);
+            return;
+        }
         int[] c = Style.COLORS[theme];
         int start = mode == BREAK ? 0xFFBBF7D0 : mode == URGENT ? 0xFFFECACA : c[2];
         int end = mode == BREAK ? 0xFF22C55E : mode == URGENT ? 0xFFEF4444 : c[3];
@@ -222,12 +267,12 @@ final class BubbleView extends View {
         canvas.drawText(text, center, center - (paint.ascent() + paint.descent()) / 2, paint);
 
         // The small labels need a circle large enough to read them.
-        if (size >= 70 * getResources().getDisplayMetrics().density) {
+        if (size >= 64 * getResources().getDisplayMetrics().density) {
             badge(canvas, top, center, size * 0.27f, size, 0.34f, 0x66000000);
             badge(canvas, percent, size * 0.15f, size * 0.35f, size, 0.20f, c[3] == 0xFF00E5FF ? 0xFF0E7490 : 0xFF2563EB);
             badge(canvas, ends, center, size * 0.70f, size, 0.52f, mode == PAUSED ? 0xFFB45309 : 0xFFDC2626);
         }
-        if (mode == PAUSED && (ends.isEmpty() || size < 70 * getResources().getDisplayMetrics().density)) {
+        if (mode == PAUSED && (ends.isEmpty() || size < 64 * getResources().getDisplayMetrics().density)) {
             paint.setColor(0xFFFBBF24);
             float w = size * 0.028f;
             float low = center + size * 0.16f;

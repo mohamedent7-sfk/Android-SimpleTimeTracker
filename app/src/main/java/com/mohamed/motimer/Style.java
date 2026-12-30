@@ -23,8 +23,10 @@ final class Style {
             {0xFF1F3D1B, 0xFF0A1708, 0xFFE4F98B, 0xFF65A30D},
             {0xFF44546A, 0xFF1E293B, 0xFFFFFFFF, 0xFFA5C8FF},
     };
-    static final String[] SIZE_NAMES = {"XS", "S", "M", "L", "XL", "XXL"};
-    static final int[] SIZES = {60, 76, 104, 124, 146, 172};
+    static final String[] SIZE_NAMES = {"XS", "S", "M", "L", "XL"};
+    static final int[] SIZES = {60, 72, 88, 112, 140};
+    static final int SMALLEST = 50;
+    static final int LARGEST = 180;
     static final String[] SHAPE_NAMES = {"Circle", "Square", "Hexagon", "Flower",
             "Octagon", "Sun", "Squircle", "Petals"};
     static final String[] LOOK_NAMES = {"Ring", "Liquid", "Dashes", "Bold"};
@@ -56,7 +58,7 @@ final class Style {
     }
 
     static int size(Context c) {
-        return pick(c, "size2", 2, SIZES.length);
+        return Math.max(SMALLEST, Math.min(LARGEST, Store.prefs(c).getInt("sizedp", 88)));
     }
 
     static int shape(Context c) {

@@ -10,6 +10,7 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 /** Choose how the floating timer looks and sounds, with a live preview. */
@@ -56,7 +57,7 @@ public class StudioActivity extends Activity {
             preview.ends = "End at " + Style.clock(this, System.currentTimeMillis() + 45 * 60000);
         }
         preview.breathing = true;
-        int size = dp(Style.SIZES[Style.size(this)]);
+        int size = dp(Style.size(this));
         LinearLayout stage = new LinearLayout(this);
         stage.setGravity(Gravity.CENTER);
         stage.addView(preview, new LinearLayout.LayoutParams(size, size));
@@ -105,10 +106,67 @@ public class StudioActivity extends Activity {
         chips("Look", "look", Style.LOOK_NAMES, Style.look(this), false);
         switches();
         chips("Font", "font", Style.FONT_NAMES, Style.fontIndex(this), true);
-        chips("Size", "size2", Style.SIZE_NAMES, Style.size(this), false);
+        sizes(preview, stage);
         chips("When resting", "fade", Style.FADE_NAMES, Style.fade(this), false);
         chips("Sound", "sound", Style.SOUND_NAMES, Style.sound(this), false);
         animate = false;
+    }
+
+    /** A slider for any size, with a few shortcuts. */
+    private void sizes(BubbleView preview, LinearLayout stage) {
+        int now = Style.size(this);
+        TextView heading = text("Size  " + now, 16);
+        heading.setPadding(0, dp(14), 0, dp(6));
+        column.addView(heading);
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(Style.LARGEST - Style.SMALLEST);
+        bar.setProgress(now - Style.SMALLEST);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int progress, boolean user) {
+                if (!user) return;
+                int value = Style.SMALLEST + progress;
+                heading.setText("Size  " + value);
+                preview.getLayoutParams().width = dp(value);
+                preview.getLayoutParams().height = dp(value);
+                stage.getLayoutParams().height = dp(value + 24);
+                preview.requestLayout();
+                stage.requestLayout();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {
+                resize(Style.SMALLEST + s.getProgress());
+            }
+        });
+        column.addView(bar);
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < Style.SIZES.length; i++) {
+            TextView chip = text(Style.SIZE_NAMES[i], 14);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(0, dp(10), 0, dp(10));
+            GradientDrawable back = new GradientDrawable();
+            back.setCornerRadius(dp(20));
+            back.setColor(now == Style.SIZES[i] ? Style.COLORS[Style.theme(this)][3] : 0xFF1A1E45);
+            chip.setBackground(back);
+            int value = Style.SIZES[i];
+            chip.setOnClickListener(v -> resize(value));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            p.setMarginEnd(dp(8));
+            row.addView(chip, p);
+        }
+        column.addView(row);
+    }
+
+    private void resize(int value) {
+        Store.prefs(this).edit().putInt("sizedp", value).apply();
+        restyle();
+        animate = false;
+        show();
     }
 
     /** Which small labels the timer carries. */

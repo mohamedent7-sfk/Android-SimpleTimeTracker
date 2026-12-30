@@ -62,6 +62,8 @@ public class FloatService extends Service {
     private LinearLayout buttons;
     private LinearLayout tools;
     private boolean open;
+    /** Tucked into the side of the screen as a small tab. */
+    private boolean docked;
     /** Where the circle itself is, whether or not the buttons are showing. */
     private int bubbleX;
     private int bubbleY;
@@ -268,6 +270,7 @@ public class FloatService extends Service {
                 : wasBreak ? "Break over. Round " + round + " starts"
                 : "Round " + done + " done ✓ " + (rest ? tips[done % tips.length] : ""));
         wake();
+        undock();
         if (!wasBreak && bubble != null) bubble.celebrate();
         if (running && preset.optBoolean("auto", true)) {
             endAt = from + remaining;
@@ -369,7 +372,7 @@ public class FloatService extends Service {
     }
 
     private void fadeNow() {
-        if (root != null && !open) root.animate().alpha(Style.FADES[Style.fade(this)]).setDuration(600).start();
+        if (root != null && !open && !docked) root.animate().alpha(Style.FADES[Style.fade(this)]).setDuration(600).start();
     }
 
     /** Fades the circle when it has been left alone. */
@@ -426,7 +429,15 @@ public class FloatService extends Service {
     }
 
     private int bubbleSize() {
-        return dp(Style.SIZES[Style.size(this)]);
+        return dp(Style.size(this));
+    }
+
+    private int viewWidth() {
+        return docked ? dp(36) : bubbleSize();
+    }
+
+    private int viewHeight() {
+        return docked ? dp(60) : bubbleSize();
     }
 
     private void showBubble() {
@@ -462,6 +473,8 @@ public class FloatService extends Service {
         tools.setGravity(Gravity.CENTER);
         addButton(tools, pill("↺", v -> reset()));
         addButton(tools, pill("⏭", v -> skip()));
+        addButton(tools, pill("⇥", v -> dock(bubbleX + bubbleSize() / 2
+                >= getResources().getDisplayMetrics().widthPixels / 2)));
         addButton(tools, pill("✕", v -> close()));
         root.addView(tools, new LinearLayout.LayoutParams(-2, dp(44)));
 
@@ -476,6 +489,9 @@ public class FloatService extends Service {
         bubbleX = Store.prefs(this).getInt("x",
                 getResources().getDisplayMetrics().widthPixels - dp(100));
         bubbleY = Store.prefs(this).getInt("y", dp(220));
+        place();
+        docked = Store.prefs(this).getBoolean("docked", false);
+        shape();
         place();
         bubble.setOnTouchListener(new Drag());
         windows.addView(root, params);
@@ -495,14 +511,51 @@ public class FloatService extends Service {
         shown = false;
     }
 
+    /** Gives the view the size and drawing of the circle or of the tab. */
+    private void shape() {
+        bubble.tab = docked;
+        bubble.tabRight = bubbleX > 0;
+        LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) bubble.getLayoutParams();
+        p.width = viewWidth();
+        p.height = viewHeight();
+        bubble.setLayoutParams(p);
+        bubble.invalidate();
+    }
+
+    private void dock(boolean right) {
+        if (root == null) return;
+        showControls(false);
+        docked = true;
+        bubbleX = right ? getResources().getDisplayMetrics().widthPixels : 0;
+        place();
+        shape();
+        windows.updateViewLayout(root, params);
+        saveSpot();
+    }
+
+    private void undock() {
+        if (root == null || !docked) return;
+        docked = false;
+        place();
+        shape();
+        windows.updateViewLayout(root, params);
+        saveSpot();
+        wake();
+    }
+
+    private void saveSpot() {
+        Store.prefs(this).edit().putInt("x", bubbleX).putInt("y", bubbleY)
+                .putBoolean("docked", docked).apply();
+    }
+
     /** Keeps the circle on screen, and the buttons too when they are showing. */
     private void place() {
         int screen = getResources().getDisplayMetrics().widthPixels;
-        int size = bubbleSize();
+        int size = viewWidth();
         bubbleX = Math.max(0, Math.min(screen - size, bubbleX));
         bubbleY = Math.max(0, bubbleY);
         if (open) {
-            int width = Math.max(size, dp(132));
+            int width = Math.max(size, dp(176));
             params.x = Math.max(0, Math.min(screen - width, bubbleX + size / 2 - width / 2));
             params.y = Math.max(0, bubbleY - dp(44));
         } else {
@@ -537,9 +590,12 @@ public class FloatService extends Service {
         private int startY;
         private boolean moved;
         private boolean held;
+        /** Dragged past the side of the screen: -1 left, 1 right. */
+        private int pushed;
         private final Runnable hold = () -> {
             held = true;
-            showControls(!open);
+            if (docked) undock();
+            else showControls(!open);
         };
 
         @Override
@@ -552,6 +608,7 @@ public class FloatService extends Service {
                     startY = bubbleY;
                     moved = false;
                     held = false;
+                    pushed = 0;
                     v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(80).start();
                     wake();
                     handler.postDelayed(hold, ViewConfiguration.getLongPressTimeout());
@@ -564,7 +621,19 @@ public class FloatService extends Service {
                         handler.removeCallbacks(hold);
                     }
                     if (moved && root != null) {
-                        bubbleX = startX + (int) dx;
+                        int screen = getResources().getDisplayMetrics().widthPixels;
+                        // Pulling the tab inward brings the circle back.
+                        if (docked && Math.abs(dx) > dp(30)) {
+                            undock();
+                            startX = (int) e.getRawX() - bubbleSize() / 2;
+                            downX = e.getRawX();
+                            dx = 0;
+                        }
+                        int wanted = startX + (int) dx;
+                        pushed = docked ? 0 : wanted < -bubbleSize() / 5 ? -1
+                                : wanted > screen - bubbleSize() * 4 / 5 ? 1 : 0;
+                        v.setAlpha(pushed != 0 ? 0.55f : 1f);
+                        bubbleX = wanted;
                         bubbleY = startY + (int) dy;
                         place();
                         windows.updateViewLayout(root, params);
@@ -574,14 +643,21 @@ public class FloatService extends Service {
                     v.animate().scaleX(1).scaleY(1).setDuration(220).setInterpolator(new OvershootInterpolator()).start();
                     handler.removeCallbacks(hold);
                     wake();
+                    v.setAlpha(1f);
+                    if (moved && pushed != 0) {
+                        dock(pushed > 0);
+                        return true;
+                    }
                     if (moved && root != null) {
                         // Rest against the nearer side of the screen.
                         int screen = getResources().getDisplayMetrics().widthPixels;
-                        bubbleX = bubbleX + bubbleSize() / 2 < screen / 2 ? 0 : screen - bubbleSize();
+                        bubbleX = bubbleX + viewWidth() / 2 < screen / 2 ? 0 : screen - viewWidth();
+                        if (docked) shape();
                         place();
                         windows.updateViewLayout(root, params);
                     }
-                    if (moved) Store.prefs(FloatService.this).edit().putInt("x", bubbleX).putInt("y", bubbleY).apply();
+                    if (moved) saveSpot();
+                    else if (docked) undock();
                     else if (!held) {
                         // A tap on the round number at the top opens the buttons.
                         if (e.getY() < v.getHeight() * 0.33f) showControls(!open);
