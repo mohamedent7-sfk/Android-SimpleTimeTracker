@@ -53,7 +53,7 @@ public class StudioActivity extends Activity {
         if (Style.shows(this, "round")) preview.top = "1/4";
         if (Style.shows(this, "percent")) preview.percent = "30%";
         if (Style.shows(this, "end")) {
-            preview.end = "End at " + Style.clock(this, System.currentTimeMillis() + 45 * 60000);
+            preview.ends = "End at " + Style.clock(this, System.currentTimeMillis() + 45 * 60000);
         }
         preview.breathing = true;
         int size = dp(Style.SIZES[Style.size(this)]);

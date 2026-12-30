@@ -40,7 +40,7 @@ final class BubbleView extends View {
     /** Small labels inside the shape; empty ones are not drawn. */
     String top = "";
     String percent = "";
-    String end = "";
+    String ends = "";
 
     BubbleView(Context context) {
         super(context);
@@ -225,9 +225,9 @@ final class BubbleView extends View {
         if (size >= 70 * getResources().getDisplayMetrics().density) {
             badge(canvas, top, center, size * 0.27f, size, 0.34f, 0x66000000);
             badge(canvas, percent, size * 0.15f, size * 0.35f, size, 0.20f, c[3] == 0xFF00E5FF ? 0xFF0E7490 : 0xFF2563EB);
-            badge(canvas, end, center, size * 0.70f, size, 0.52f, mode == PAUSED ? 0xFFB45309 : 0xFFDC2626);
+            badge(canvas, ends, center, size * 0.70f, size, 0.52f, mode == PAUSED ? 0xFFB45309 : 0xFFDC2626);
         }
-        if (mode == PAUSED && (end.isEmpty() || size < 70 * getResources().getDisplayMetrics().density)) {
+        if (mode == PAUSED && (ends.isEmpty() || size < 70 * getResources().getDisplayMetrics().density)) {
             paint.setColor(0xFFFBBF24);
             float w = size * 0.028f;
             float low = center + size * 0.16f;

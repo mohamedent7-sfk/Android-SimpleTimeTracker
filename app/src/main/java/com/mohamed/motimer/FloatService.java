@@ -395,7 +395,7 @@ public class FloatService extends Service {
         boolean counting = !up && !finished && total > 0;
         bubble.percent = counting && Style.shows(this, "percent")
                 ? Math.round(100 * (1 - left)) + "%" : "";
-        bubble.end = counting && Style.shows(this, "end")
+        bubble.ends = counting && Style.shows(this, "end")
                 ? (running ? "" : "❚❚ ") + "End at " + Style.clock(this, System.currentTimeMillis() + remaining) : "";
         bubble.invalidate();
     }
