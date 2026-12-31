@@ -14,7 +14,8 @@ import com.example.util.simpletimetracker.feature_views.extension.dpToPx
 import com.example.util.simpletimetracker.feature_records.databinding.ItemRecordsDashboardLayoutBinding as Binding
 import com.example.util.simpletimetracker.feature_records.adapter.RecordsDashboardViewData as ViewData
 
-// Icon and name, then today, the last three days and the week mean.
+// Icon and name, then the last three days, today and the week mean.
+private const val TODAY = 3
 private const val NAME_WEIGHT = 2.3f
 private const val COLUMNS = 5
 
@@ -82,7 +83,7 @@ fun createRecordsDashboardAdapterDelegate(
             cell.text = value
             cell.setTextColor(color)
             // Today stands out, the rest stays quiet.
-            cell.setTypeface(null, if (index == 0 || bold) Typeface.BOLD else Typeface.NORMAL)
+            cell.setTypeface(null, if (index == TODAY || bold) Typeface.BOLD else Typeface.NORMAL)
         }
     }
 
@@ -91,7 +92,7 @@ fun createRecordsDashboardAdapterDelegate(
     fill(
         root.getChildAt(1) as LinearLayout,
         "",
-        listOf("Today") + item.dayNames + "Mean",
+        item.dayNames + "Today" + "Mean",
         quiet,
         bold = false,
     )
@@ -103,7 +104,7 @@ fun createRecordsDashboardAdapterDelegate(
             itemIconColor = Neon.bright(data.color)
         }
         val title = if (data.running) "● ${data.name}" else data.name
-        fill(line, title, listOf(data.today) + data.days + data.mean, light, bold = false)
+        fill(line, title, data.days + data.today + data.mean, light, bold = false)
         (name.getChildAt(1) as TextView).setTextColor(Neon.bright(data.color))
         line.background = GradientDrawable().apply {
             // Soft stripes guide the eye along a row.
@@ -116,7 +117,7 @@ fun createRecordsDashboardAdapterDelegate(
     fill(
         root.getChildAt(item.items.size + 2) as LinearLayout,
         "Total",
-        listOf(item.total) + item.dayTotals + "",
+        item.dayTotals + item.total + "",
         light,
         bold = true,
     )
