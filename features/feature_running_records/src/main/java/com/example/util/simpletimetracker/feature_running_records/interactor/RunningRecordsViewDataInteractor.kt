@@ -29,6 +29,11 @@ import com.example.util.simpletimetracker.feature_running_records.mapper.Running
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import android.content.res.Resources
+import com.example.util.simpletimetracker.feature_views.viewData.RecordTypeStats
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class RunningRecordsViewDataInteractor @Inject constructor(
     private val resourceRepo: ResourceRepo,
@@ -180,6 +185,20 @@ class RunningRecordsViewDataInteractor @Inject constructor(
             isDarkTheme = isDarkTheme,
         )
 
+        // Numbers for the big activity squares.
+        val weekStats = weekStatsInteractor.execute()
+        val lastDays = weekStatsInteractor.lastDays()
+        val dayName = SimpleDateFormat("EEEE", Locale.US)
+        // Two squares in a row.
+        val metrics = Resources.getSystem().displayMetrics
+        val squareWidth = ((metrics.widthPixels / metrics.density).toInt() - 12) / 2
+        val total = weekStats.values.sumOf { it.todayMs }
+        val todayViewData = if (actualSearchText.isEmpty()) {
+            listOf<ViewHolderType>(HintViewData("Today tracked  ${weekStatsInteractor.format(total)}"))
+        } else {
+            emptyList()
+        }
+
         val recordTypesViewData = recordTypes
             .filterNot {
                 it.hidden
@@ -199,6 +218,16 @@ class RunningRecordsViewDataInteractor @Inject constructor(
                         allDailyCurrents = allDailyCurrents,
                     ),
                     isComplete = it.id in completeTypeIds,
+                ).copy(
+                    width = squareWidth,
+                    height = 172,
+                    stats = RecordTypeStats(
+                        today = weekStatsInteractor.format(weekStats[it.id]?.todayMs ?: 0L),
+                        mean = weekStatsInteractor.format(weekStats[it.id]?.averageMs ?: -1L),
+                        days = lastDays.map { (day, times) ->
+                            dayName.format(Date(day)) to weekStatsInteractor.format(times[it.id] ?: 0L)
+                        },
+                    ),
                 )
             }.search(
                 text = actualSearchText,
@@ -256,27 +285,13 @@ class RunningRecordsViewDataInteractor @Inject constructor(
             ).let(::listOf)
         }
 
-        val weekStats = weekStatsInteractor.execute()
-        val statsViewData = recordTypes
-            .filterNot { it.hidden }
-            .mapNotNull { type ->
-                val stat = weekStats[type.id] ?: return@mapNotNull null
-                "${type.name}:  today ${weekStatsInteractor.format(stat.todayMs)}" +
-                    "  •  avg ${weekStatsInteractor.format(stat.averageMs)}"
-            }
-            .takeIf { it.isNotEmpty() && actualSearchText.isEmpty() }
-            ?.let { lines ->
-                listOf<ViewHolderType>(HintViewData("This week (Friday → today)\n" + lines.joinToString("\n")))
-            }
-            .orEmpty()
-
         return@withContext listOf(
             runningRecordsViewData,
             searchViewData,
             suggestionsViewData,
             filtersViewData,
+            todayViewData,
             recordTypesViewData,
-            statsViewData,
             shortcutsViewData,
         ).filter {
             it.isNotEmpty()

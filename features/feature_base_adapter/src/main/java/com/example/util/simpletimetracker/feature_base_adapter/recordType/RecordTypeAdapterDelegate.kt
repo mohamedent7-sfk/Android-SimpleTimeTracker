@@ -35,6 +35,7 @@ fun createRecordTypeAdapterDelegate(
         itemIconColor = item.iconColor
         itemIconAlpha = item.iconAlpha
         itemName = item.name
+        itemStats = item.stats
         itemCheckStates = item.checkStates
         itemCompleteIsAnimated = true
         itemIsComplete = item.isComplete

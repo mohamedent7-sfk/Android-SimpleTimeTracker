@@ -15,6 +15,7 @@ import com.example.util.simpletimetracker.feature_views.extension.animateAlpha
 import com.example.util.simpletimetracker.feature_views.extension.layoutInflater
 import com.example.util.simpletimetracker.feature_views.extension.setMargins
 import com.example.util.simpletimetracker.feature_views.viewData.RecordTypeIcon
+import com.example.util.simpletimetracker.feature_views.viewData.RecordTypeStats
 import androidx.core.content.withStyledAttributes
 import com.example.util.simpletimetracker.feature_views.extension.toData
 import com.example.util.simpletimetracker.feature_views.viewData.ColorStyle
@@ -86,6 +87,33 @@ class RecordTypeView @JvmOverloads constructor(
                 }
             }
     }
+
+    /** When set, the button is a big square with the activity's numbers. */
+    var itemStats: RecordTypeStats? = null
+        set(value) {
+            field = value
+            binding.container.constraintRecordTypeItem.isVisible = value == null
+            binding.viewRecordTypeItemStats.isVisible = value != null
+            value ?: return
+            binding.ivRecordTypeItemStatsIcon.itemIcon = itemIcon
+            binding.tvRecordTypeItemStatsName.text = itemName
+            binding.tvRecordTypeItemToday.text = value.today
+            binding.tvRecordTypeItemMean.text = "today  •  week mean ${value.mean}"
+            val names = listOf(
+                binding.tvRecordTypeItemDay1,
+                binding.tvRecordTypeItemDay2,
+                binding.tvRecordTypeItemDay3,
+            )
+            val times = listOf(
+                binding.tvRecordTypeItemTime1,
+                binding.tvRecordTypeItemTime2,
+                binding.tvRecordTypeItemTime3,
+            )
+            value.days.take(names.size).forEachIndexed { index, (day, time) ->
+                names[index].text = day
+                times[index].text = time
+            }
+        }
 
     var itemName: String = ""
         set(value) {
