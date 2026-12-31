@@ -5,7 +5,6 @@ import com.example.util.simpletimetracker.feature_base_adapter.ViewHolderType
 import com.example.util.simpletimetracker.feature_views.GoalCheckmarkView.CheckState
 import com.example.util.simpletimetracker.feature_views.viewData.ColorStyle
 import com.example.util.simpletimetracker.feature_views.viewData.RecordTypeIcon
-import com.example.util.simpletimetracker.feature_views.viewData.RecordTypeStats
 
 data class RecordTypeViewData(
     val id: Long,
@@ -20,7 +19,6 @@ data class RecordTypeViewData(
     val checkStates: List<CheckState> = emptyList(),
     val itemIsFiltered: Boolean = false,
     val isComplete: Boolean = false,
-    val stats: RecordTypeStats? = null,
 ) : ViewHolderType {
 
     override fun getUniqueId(): Long = id
