@@ -57,6 +57,36 @@ class WeekStatsInteractor @Inject constructor(
             .filterValues { it.weekMs > 0 }
     }
 
+    /** The three days before today, oldest first: day start and time of each activity. */
+    suspend fun lastDays(): List<Pair<Long, Map<Long, Long>>> {
+        val shift = prefsInteractor.getStartOfDayShift()
+        val today = Calendar.getInstance().apply {
+            timeInMillis = System.currentTimeMillis() - shift
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        fun start(back: Int): Long =
+            (today.clone() as Calendar).apply { add(Calendar.DATE, -back) }.timeInMillis + shift
+
+        val records: List<RecordBase> = recordInteractor.getWithParams(
+            RecordInteractor.GetParam.FromRange(Range(start(3), start(0))),
+        ) + runningRecordInteractor.getAll()
+
+        return (3 downTo 1).map { back ->
+            val from = start(back)
+            val until = start(back - 1)
+            from - shift to records
+                .groupBy { it.typeIds.first() }
+                .mapValues { (_, list) ->
+                    list.sumOf {
+                        (minOf(it.timeEnded, until) - maxOf(it.timeStarted, from)).coerceAtLeast(0)
+                    }
+                }
+        }
+    }
+
     fun format(millis: Long): String {
         if (millis < 0) return "—"
         val minutes = millis / 60_000

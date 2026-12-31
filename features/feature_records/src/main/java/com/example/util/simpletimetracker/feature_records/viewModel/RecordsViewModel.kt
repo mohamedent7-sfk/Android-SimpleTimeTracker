@@ -32,6 +32,11 @@ import com.example.util.simpletimetracker.feature_records.mapper.RecordsViewData
 import com.example.util.simpletimetracker.feature_records.model.RecordsShareState
 import com.example.util.simpletimetracker.feature_records.model.RecordsState
 import com.example.util.simpletimetracker.navigation.Router
+import com.example.util.simpletimetracker.domain.record.interactor.AddRunningRecordMediator
+import com.example.util.simpletimetracker.domain.record.interactor.RemoveRunningRecordMediator
+import com.example.util.simpletimetracker.domain.record.model.RecordBase
+import com.example.util.simpletimetracker.navigation.params.screen.RecordTagSelectionParams
+import com.example.util.simpletimetracker.feature_records.interactor.RecordsDashboardViewDataInteractor
 import com.example.util.simpletimetracker.navigation.params.screen.ChangeRecordFromMainParams
 import com.example.util.simpletimetracker.navigation.params.screen.ChangeRecordParams
 import com.example.util.simpletimetracker.navigation.params.screen.ChangeRunningRecordFromMainParams
@@ -47,6 +52,9 @@ import javax.inject.Inject
 @HiltViewModel
 class RecordsViewModel @Inject constructor(
     private val router: Router,
+    private val recordsDashboardViewDataInteractor: RecordsDashboardViewDataInteractor,
+    private val addRunningRecordMediator: AddRunningRecordMediator,
+    private val removeRunningRecordMediator: RemoveRunningRecordMediator,
     private val recordsViewDataInteractor: RecordsViewDataInteractor,
     private val prefsInteractor: PrefsInteractor,
     private val runningRecordInteractor: RunningRecordInteractor,
@@ -226,6 +234,31 @@ class RecordsViewModel @Inject constructor(
         }.invoke()
     }
 
+    /** A tap on a square starts the activity, a second tap stops it. */
+    fun onDashboardClick(typeId: Long) {
+        viewModelScope.launch {
+            val runningRecord = runningRecordInteractor.get(typeId)
+            if (runningRecord != null) {
+                removeRunningRecordMediator.removeWithRecordAdd(runningRecord)
+            } else {
+                addRunningRecordMediator.tryStartTimer(
+                    typeId = typeId,
+                    onNeedToShowTagSelection = { result ->
+                        router.navigate(
+                            RecordTagSelectionParams(
+                                typeId = typeId,
+                                fields = result.fields.toParams(),
+                                preselectedTags = result.preselectedTags.map(RecordBase.Tag::toParams),
+                                requiredValueSelectionTagIds = result.requiredValueSelectionTagIds,
+                            ),
+                        )
+                    },
+                )
+            }
+            updateRecords()
+        }
+    }
+
     fun onVisible() {
         isVisible = true
         startUpdate()
@@ -342,7 +375,15 @@ class RecordsViewModel @Inject constructor(
             isCalendarView.set(prefsInteractor.getShowRecordsCalendar())
 
             when (val state = loadRecordsViewData()) {
-                is RecordsState.RecordsData -> records.set(state.data)
+                is RecordsState.RecordsData -> {
+                    // The big square is only for today.
+                    val dashboard = if (shift == 0) {
+                        recordsDashboardViewDataInteractor.getViewData()
+                    } else {
+                        null
+                    }
+                    records.set(listOfNotNull(dashboard) + state.data)
+                }
                 is RecordsState.CalendarData -> calendarData.set(state)
             }
         }

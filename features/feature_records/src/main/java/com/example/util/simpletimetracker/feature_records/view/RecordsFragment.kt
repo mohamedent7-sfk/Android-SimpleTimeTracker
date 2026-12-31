@@ -29,6 +29,8 @@ import com.example.util.simpletimetracker.feature_base_adapter.recordSelected.cr
 import com.example.util.simpletimetracker.feature_base_adapter.runningRecord.createRunningRecordAdapterDelegate
 import com.example.util.simpletimetracker.feature_base_adapter.runningRecordSelected.createRunningRecordSelectedAdapterDelegate
 import com.example.util.simpletimetracker.feature_records.R
+import com.example.util.simpletimetracker.feature_dialogs.api.OnTagSelectedListener
+import com.example.util.simpletimetracker.feature_records.adapter.createRecordsDashboardAdapterDelegate
 import com.example.util.simpletimetracker.feature_records.databinding.RecordsFragmentShareBinding
 import com.example.util.simpletimetracker.feature_records.extra.RecordsExtra
 import com.example.util.simpletimetracker.feature_records.model.RecordsShareState
@@ -47,7 +49,8 @@ import com.example.util.simpletimetracker.feature_records.databinding.RecordsFra
 class RecordsFragment :
     BaseFragment<Binding>(),
     RecordQuickActionDialogListener,
-    ChartFilterDialogListener {
+    ChartFilterDialogListener,
+    OnTagSelectedListener {
 
     override val inflater: (LayoutInflater, ViewGroup?, Boolean) -> Binding =
         Binding::inflate
@@ -119,6 +122,10 @@ class RecordsFragment :
     override fun onPause() {
         super.onPause()
         viewModel.onHidden()
+    }
+
+    override fun onTagSelected() {
+        viewModel.onNeedUpdate()
     }
 
     override fun onActionComplete() {
@@ -237,6 +244,7 @@ class RecordsFragment :
             createLoaderAdapterDelegate(),
             createHintAdapterDelegate(),
             createHintBigAdapterDelegate(),
+            createRecordsDashboardAdapterDelegate(viewModel::onDashboardClick),
         )
     }
 
